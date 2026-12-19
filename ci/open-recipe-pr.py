@@ -81,6 +81,13 @@ def update_recipe_dict(
     ):
         return recipe, False
 
+    expected_target = (env.get("RUNTIME_TARGET") or "android-arm64-bionic").strip()
+    recipe_target = recipe.get("target")
+    if not isinstance(recipe_target, str) or not recipe_target.strip():
+        raise ValueError(f"recipe.json missing non-empty 'target' (expected {expected_target!r})")
+    if recipe_target.strip() != expected_target:
+        raise ValueError(f"recipe.json target {recipe_target!r} does not match RUNTIME_TARGET {expected_target!r}")
+
     updated = json.loads(json.dumps(recipe))
     updated["id"] = next_recipe_id(str(recipe["id"]), today=today)
     if isinstance(recipe.get("channelSeq"), int) and not isinstance(recipe.get("channelSeq"), bool):

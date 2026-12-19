@@ -22,6 +22,7 @@ SPEC.loader.exec_module(MOD)
 class OpenRecipePrTest(unittest.TestCase):
     def _sample_recipe(self) -> dict:
         return {
+            "target": "android-arm64-bionic",
             "id": "2026.12-m3.29",
             "channelSeq": 29,
             "runtime": {
@@ -61,6 +62,7 @@ class OpenRecipePrTest(unittest.TestCase):
         env = self._sample_env()
         updated, changed = MOD.update_recipe_dict(old, env, today=datetime.date(2026, 12, 13))
         self.assertTrue(changed)
+        self.assertEqual(updated["target"], "android-arm64-bionic")
         self.assertEqual(updated["id"], "2026.12-m3.30")
         self.assertEqual(updated["channelSeq"], 30)
         self.assertEqual(updated["runtime"]["name"], env["RUNTIME_NAME"])
@@ -71,6 +73,16 @@ class OpenRecipePrTest(unittest.TestCase):
         again, changed_again = MOD.update_recipe_dict(updated, env, today=datetime.date(2026, 12, 13))
         self.assertFalse(changed_again)
         self.assertEqual(again["id"], "2026.12-m3.30")
+
+        # Missing, blank, or mismatched target must fail fast
+        for bad_target in (None, "", "macos-arm64-darwin"):
+            bad = self._sample_recipe()
+            if bad_target is None:
+                bad.pop("target")
+            else:
+                bad["target"] = bad_target
+            with self.assertRaises(ValueError):
+                MOD.update_recipe_dict(bad, env, today=datetime.date(2026, 12, 13))
 
     def test_git_auth_env_uses_extraheader_without_clobbering_existing_config(self) -> None:
         base = {
