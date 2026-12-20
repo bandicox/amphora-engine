@@ -1,5 +1,5 @@
 # Build the Amphora Android ARM64EC/Bionic runtime via Nix and, on main, publish
-# it as an immutable GitHub Release (and optionally bump amphora-build/amphora's
+# it as an immutable GitHub Release (and optionally bump the configured Amphora Build
 # recipe.json). macOS builds live in `.github/workflows/macos.yml` so the two
 # platforms never trigger or block each other.
 #
@@ -306,6 +306,7 @@ jobs:
           steps.publish.outcome == 'success'
         env:
           AMPHORA_PR_TOKEN: ${{ secrets.AMPHORA_PR_TOKEN }}
+          AMPHORA_TARGET_REPO: ${{ vars.AMPHORA_TARGET_REPO || 'bandicox/amphora' }}
           GITHUB_SHA: ${{ github.sha }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_REPOSITORY: ${{ github.repository }}
