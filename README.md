@@ -25,7 +25,7 @@ Design decisions and device evidence live in [`amphora-build/amphora`](https://g
 | `patches/{android,common,macos}/` | Isolated semantic patches per component (see [`docs/UPSTREAM.md`](docs/UPSTREAM.md)). |
 | `scripts/` | Build scripts run inside the Nix sandbox (`runtime.sh` packs, gates and names the Android archive). |
 | `ci/nix/` | Host/CI tooling: runner planning, R2 push/prune, `diff-runtime.py` structural equivalence gate. |
-| `ci/open-recipe-pr.py` | Pushes the `recipe.json` bump to `amphora-build/amphora` `main` after a Release. |
+| `ci/open-recipe-pr.py` | Pushes the `recipe.json` bump to the configured Amphora Build repository after a Release (default: `bandicox/amphora`). |
 
 Main flake outputs: `.#android-runtime` (plus `android-wine`, `android-fex`, `android-turnip`, `android-wrapper`, `android-mesa-wgl`, `android-fossilize`, `android-lavapipe`) on `x86_64-linux`; `.#macos-runtime` on `aarch64-darwin`.
 
@@ -42,6 +42,15 @@ Main flake outputs: `.#android-runtime` (plus `android-wine`, `android-fex`, `an
 - **Cache**: R2 Nix binary cache + ccache shared by CI and local machines (see [`docs/CACHE.md`](docs/CACHE.md)).
 
 Official Android runtimes are built **only** by CI; do not compile them on a local Mac or VM.
+
+## Connecting this engine fork to Amphora Build
+
+The Android build workflow publishes immutable runtime Releases from this repository. After a successful `main` release, it updates `sdk/src/main/assets/amphora/recipe.json` in the target Amphora Build repository so the SDK installs that exact runtime archive and verifies its SHA-256.
+
+- Default target: `bandicox/amphora`.
+- Optional repository variable: `AMPHORA_TARGET_REPO` (`owner/name`) to select another Amphora Build repository.
+- Required repository secret: `AMPHORA_PR_TOKEN`, a token with **Contents: write** access to the target repository. The token is used only by the main-branch release step; without it, runtime publication still succeeds but recipe synchronization is skipped.
+- The runtime URL is generated from this engine repository (`GITHUB_REPOSITORY`), so a release from `bandicox/amphora-engine` is referenced from that repository, not from the upstream project.
 
 ## Changing a component
 
