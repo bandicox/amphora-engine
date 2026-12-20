@@ -20,6 +20,9 @@ SPEC.loader.exec_module(MOD)
 
 
 class OpenRecipePrTest(unittest.TestCase):
+    def test_default_target_repo_matches_the_build_fork(self) -> None:
+        self.assertEqual(MOD.DEFAULT_TARGET_REPO, "bandicox/amphora")
+
     def _sample_recipe(self) -> dict:
         return {
             "target": "android-arm64-bionic",
@@ -128,7 +131,7 @@ class OpenRecipePrTest(unittest.TestCase):
             identity = ("Skywalker512", "12960906+skywalker512@users.noreply.github.com")
             kwargs = dict(
                 env_map=self._sample_env(),
-                target_repo="amphora-build/amphora",
+                target_repo="bandicox/amphora",
                 base_branch="main",
                 engine_repo="amphora-build/amphora-engine",
                 engine_sha="abcdef1234567890",
