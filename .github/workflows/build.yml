@@ -5,10 +5,9 @@
 #
 # Security & cost routing:
 #   - Untrusted external fork pull_request / schedule runs NEVER touch paid Blacksmith runners.
-#   - Main pushes, same-repo PRs, and manual workflow_dispatch runs probe exact Nix
-#     cache misses via `nix build .#android-runtime --dry-run` against R2 and only
-#     route to Blacksmith (`blacksmith-8vcpu-ubuntu-2404` by default) when heavy
-#     derivations actually miss cache (or `[blacksmith]` / explicit `runner` input).
+#   - Main pushes and same-repo PRs probe exact Nix cache misses against R2.
+#   - Uncached heavy builds use GitHub-hosted ubuntu-24.04 by default; Blacksmith
+#     remains available only through an explicit workflow_dispatch runner selection.
 #   - Release publishing, `open-recipe-pr.py`, and R2 cache pruning remain strictly
 #     locked to `refs/heads/main`.
 name: build
@@ -58,7 +57,7 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Android runner selection (auto routes uncached heavy builds to Blacksmith 8vCPU)
+        description: Android runner selection (auto uses GitHub-hosted ubuntu-24.04)
         type: choice
         options:
           - auto
@@ -77,7 +76,7 @@ concurrency:
 
 env:
   R2_BUCKET: amphora-nix-cache
-  HEAVY_RUNNER: blacksmith-8vcpu-ubuntu-2404
+  HEAVY_RUNNER: ubuntu-24.04
 
 jobs:
   plan:
