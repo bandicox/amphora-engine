@@ -194,14 +194,19 @@ jobs:
           while IFS= read -r p; do [ -n "$p" ] && CACHE_PATHS+=("$p"); done < <(
             nix "${NIX_OUT_ARGS[@]}" .#android-lavapipe .#android-llvm
           )
-          PUSH_ARGS=()
-          if [ "$IS_MAIN" != "true" ]; then
-            PUSH_ARGS+=(--no-prune)
+          if [ "${#CACHE_PATHS[@]}" -eq 0 ]; then
+            echo "::error::No Lavapipe store paths resolved for R2 cache push." >&2
+            exit 1
           fi
+          PUSH_CMD=(bash ci/nix/push-cache.sh)
+          if [ "$IS_MAIN" != "true" ]; then
+            PUSH_CMD+=(--no-prune)
+          fi
+          PUSH_CMD+=(android-lavapipe "${CACHE_PATHS[@]}")
           if command -v aws >/dev/null 2>&1; then
-            NIX_CACHE_SIGNING_KEY_FILE="$KEY_FILE" bash ci/nix/push-cache.sh "${PUSH_ARGS[@]}" android-lavapipe "${CACHE_PATHS[@]}"
+            NIX_CACHE_SIGNING_KEY_FILE="$KEY_FILE" "${PUSH_CMD[@]}"
           else
-            NIX_CACHE_SIGNING_KEY_FILE="$KEY_FILE" nix shell nixpkgs#awscli2 -c bash ci/nix/push-cache.sh "${PUSH_ARGS[@]}" android-lavapipe "${CACHE_PATHS[@]}"
+            NIX_CACHE_SIGNING_KEY_FILE="$KEY_FILE" nix shell nixpkgs#awscli2 -c "${PUSH_CMD[@]}"
           fi
 
       - name: Cleanup ephemeral nix-daemon R2 credentials

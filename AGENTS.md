@@ -13,8 +13,8 @@ Amphora 多平台 runtime 的纯 Nix Flake 构建仓库：统一构建 Android A
       gh workflow run build.yml -R amphora-build/amphora-engine
       ```
 - **macOS 运行时（Apple Silicon）**：
-  - 独立工作流 `.github/workflows/macos.yml` 仅监听 macOS 与公共路径，在 `main` push / PR / 手动触发时自动运行于公开仓免费的 GitHub **`xcode-27`** runner，与 Android 完全解耦互不阻塞；
-  - 精确锁定 `pins.json` 的 `macos.deploymentTarget`（`27.0`）与 `macos.xcodeSdkBuild`（`26B118`，对应 `Xcode_27.2.app`），本机 M4 Pro 与 `xcode-27` 共享 R2 缓存。
+  - **开发/联调阶段鼓励直接在本机 Apple Silicon Mac 本地编译**（`nix build .#macos-runtime` 或单组件 `.#macos-wine`），不受 Android CI-only 限制；本机 M4 Pro 与 `xcode-27` 共享同一套 Nix Flake 锁定（`deploymentTarget = 27.0`、`xcodeSdkBuild = 26B118`）、本地 `/var/cache/ccache/macos` 与 R2 缓存，且同样过 `relocate-macho.py` 与 `check-macho-hygiene.py` 门禁。
+  - 独立工作流 `.github/workflows/macos.yml` 仅监听 macOS 与公共路径，在 `main` push / PR / 手动触发时自动运行于公开仓免费的 GitHub **`xcode-27`** runner，与 Android 完全解耦互不阻塞；正式 Release 资产仍由 `main` 上的 `macos.yml` 发布。
 - **R2 二进制缓存策略（[ci/nix/push-cache.sh](ci/nix/push-cache.sh)）**：
   - 受信任同仓分支 / PR / `workflow_dispatch` 使用 `--no-prune` 追加上传新闭包（不覆盖 `main` root、不裁剪）；
   - 仅 `refs/heads/main` 更新 `roots/<target>.json` 并按 24 h 宽限期运行 `ci/nix/prune-r2-cache.py`；外部 Fork PR 只读。

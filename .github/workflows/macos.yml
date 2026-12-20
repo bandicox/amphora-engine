@@ -107,7 +107,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: /var/cache/ccache/macos
-          key: ccache-macos-arm64-${{ hashFiles('pins.json', 'patches/macos/**', 'nix/lib/ccache.nix') }}
+          key: ccache-macos-arm64-${{ hashFiles('pins.json', 'patches/macos/**', 'nix/lib/ccache.nix', 'nix/macos/*.nix') }}
           restore-keys: ccache-macos-arm64-
 
       - name: Ensure macOS ccache writable by nixbld
@@ -163,7 +163,10 @@ jobs:
             exit 0
           fi
           KEY_FILE="$RUNNER_TEMP/nix-cache-key.pem"
-          trap 'rm -f "$KEY_FILE"' EXIT
+          STEP_OK=0
+          # macOS /bin/bash (3.2) resets $? to 0 in EXIT traps on `set -u` aborts;
+          # track explicit completion so trap cleanup can never mask a failure.
+          trap 'rc=$?; rm -f "$KEY_FILE"; if [ "$rc" -ne 0 ]; then exit "$rc"; elif [ "$STEP_OK" -ne 1 ]; then exit 1; fi' EXIT
           printf '%s\n' "$NIX_CACHE_SIGNING_KEY" > "$KEY_FILE"
           chmod 600 "$KEY_FILE"
           NIX_OUT_ARGS=(build --no-link --print-out-paths)
@@ -177,15 +180,22 @@ jobs:
               .#macos-fossilize .#macos-dxmt .#macos-mullion \
               .#dxvk .#vkd3d-proton .#fonts
           )
-          PUSH_ARGS=()
+          if [ "${#CACHE_PATHS[@]}" -eq 0 ]; then
+            echo "::error::No macOS store paths resolved for R2 cache push." >&2
+            exit 1
+          fi
+          # Build a non-empty command array (Bash 3.2 + `set -u` aborts on empty "${arr[@]}").
+          PUSH_CMD=(bash ci/nix/push-cache.sh)
           if [ "$IS_MAIN" != "true" ]; then
-            PUSH_ARGS+=(--no-prune)
+            PUSH_CMD+=(--no-prune)
           fi
+          PUSH_CMD+=(macos-arm64 "${CACHE_PATHS[@]}")
           if command -v aws >/dev/null 2>&1; then
-            NIX_CACHE_SIGNING_KEY_FILE="$KEY_FILE" bash ci/nix/push-cache.sh "${PUSH_ARGS[@]}" macos-arm64 "${CACHE_PATHS[@]}"
+            NIX_CACHE_SIGNING_KEY_FILE="$KEY_FILE" "${PUSH_CMD[@]}"
           else
-            NIX_CACHE_SIGNING_KEY_FILE="$KEY_FILE" nix shell nixpkgs#awscli2 -c bash ci/nix/push-cache.sh "${PUSH_ARGS[@]}" macos-arm64 "${CACHE_PATHS[@]}"
+            NIX_CACHE_SIGNING_KEY_FILE="$KEY_FILE" nix shell nixpkgs#awscli2 -c "${PUSH_CMD[@]}"
           fi
+          STEP_OK=1
 
       - name: Cleanup ephemeral nix-daemon R2 credentials
         if: always()
@@ -220,7 +230,7 @@ jobs:
               gh release edit "$RUNTIME_NAME" --target "$GITHUB_SHA" --title "$RUNTIME_NAME" --notes "$notes" --draft=false
             else
               tmp="$(mktemp -d)"
-              trap 'rm -rf "$tmp"' EXIT
+              trap 'rc=$?; rm -rf "$tmp"; exit "$rc"' EXIT
               existing_sha=""
               if gh release download "$RUNTIME_NAME" --pattern runtime.env --dir "$tmp" >/dev/null 2>&1; then
                 existing_sha="$(sed -n 's/^RUNTIME_SHA256=//p' "$tmp/runtime.env" | head -n 1)"

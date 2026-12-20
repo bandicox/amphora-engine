@@ -100,26 +100,32 @@ PY
     amphora_ccache_init macos wine
 
     WRAP="$PWD/_ccache-wrap"
-    amphora_ccache_wrap "$WRAP" clang "$XCODE_CC"
-    amphora_ccache_wrap "$WRAP" clang++ "$XCODE_CXX"
+    amphora_ccache_wrap "$WRAP/host" clang "$XCODE_CC"
+    amphora_ccache_wrap "$WRAP/host" clang++ "$XCODE_CXX"
 
     mapfile -t MINGW_CFGS < <(find "${llvmMingw}/bin" -maxdepth 1 -name '*.cfg' | sort)
-    amphora_ccache_wrap "$WRAP" mingw-clang "${llvmMingw}/bin/clang" "''${MINGW_CFGS[@]}"
-    amphora_ccache_wrap "$WRAP" mingw-clang++ "${llvmMingw}/bin/clang++" "''${MINGW_CFGS[@]}"
+    amphora_ccache_wrap "$WRAP/mingw" clang "${llvmMingw}/bin/clang" "''${MINGW_CFGS[@]}"
+    amphora_ccache_wrap "$WRAP/mingw" clang++ "${llvmMingw}/bin/clang++" "''${MINGW_CFGS[@]}"
 
-    # Keep Xcode /usr/bin ahead of llvm-mingw for host builds; PE uses explicit *_CC vars.
-    export PATH="${pkgs.bison}/bin:${pkgs.flex}/bin:${pkgs.m4}/bin:${pkgs.gettext}/bin:${pkgs.pkg-config}/bin:${pkgs.gnumake}/bin:/usr/bin:/bin:/usr/sbin:/sbin:${llvmMingw}/bin:$PATH"
+    # Wine's `--with-mingw=clang` unconditionally overwrites `<arch>_CC=clang`
+    # (ignoring exported `*_CC`) and resolves plain `clang` from PATH. Put only
+    # `$WRAP/mingw` (ccache-wrapped llvm-mingw clang/clang++) ahead of `/usr/bin`
+    # so PE builds hit ccache + llvm-mingw (never Apple `/usr/bin/clang`), while
+    # host Darwin builds use explicit `CC`/`CXX` (`$WRAP/host/clang{,++}`) and
+    # host binutils (`ld`/`ar`/`strip`/`lipo`/`cpp`) still resolve from `/usr/bin`.
+    export PATH="$WRAP/mingw:${pkgs.bison}/bin:${pkgs.flex}/bin:${pkgs.m4}/bin:${pkgs.gettext}/bin:${pkgs.pkg-config}/bin:${pkgs.gnumake}/bin:/usr/bin:/bin:/usr/sbin:/sbin:${llvmMingw}/bin:$PATH"
 
-    export CC="$WRAP/clang"
-    export CXX="$WRAP/clang++"
-    export aarch64_CC="$WRAP/mingw-clang"
-    export aarch64_CXX="$WRAP/mingw-clang++"
-    export arm64ec_CC="$WRAP/mingw-clang"
-    export arm64ec_CXX="$WRAP/mingw-clang++"
-    export x86_64_CC="$WRAP/mingw-clang"
-    export x86_64_CXX="$WRAP/mingw-clang++"
-    export i386_CC="$WRAP/mingw-clang"
-    export i386_CXX="$WRAP/mingw-clang++"
+    export CC="$WRAP/host/clang"
+    export CXX="$WRAP/host/clang++"
+    export aarch64_CXX="$WRAP/mingw/clang++"
+    export arm64ec_CXX="$WRAP/mingw/clang++"
+    export x86_64_CXX="$WRAP/mingw/clang++"
+    export i386_CXX="$WRAP/mingw/clang++"
+
+    test "$(command -v clang)" = "$WRAP/mingw/clang" || {
+      echo "error: expected PATH clang to resolve to $WRAP/mingw/clang, got $(command -v clang)" >&2
+      exit 1
+    }
 
     export PKG_CONFIG_PATH="${pkgs.lib.makeSearchPathOutput "dev" "lib/pkgconfig" wineDeps}:${pkgs.lib.makeSearchPath "lib/pkgconfig" wineDeps}:${pkgs.lib.makeSearchPath "share/pkgconfig" wineDeps}"
     INC_FLAGS="${pkgs.lib.concatMapStringsSep " " (d: "-I${pkgs.lib.getDev d}/include") wineDeps} -I${pkgs.lib.getDev pkgs.freetype}/include/freetype2 -I${pkgs.lib.getDev pkgs.glib}/include/glib-2.0 -I${pkgs.lib.getLib pkgs.glib}/lib/glib-2.0/include -I${pkgs.lib.getDev gstPkgs.gstreamer}/include/gstreamer-1.0 -I${pkgs.lib.getDev gstPkgs.gst-plugins-base}/include/gstreamer-1.0"
@@ -173,6 +179,17 @@ PY
     runHook preBuild
     make -j"$NIX_BUILD_CORES"
     amphora_ccache_report
+    # Regression guard: Wine 3-arch PE + Unix compiles >10k objects. If PE ever
+    # bypasses ccache again (e.g., resolving bare /usr/bin/clang), cacheable
+    # calls drop to ~1.7k. Fail loud instead of silently burning 25+ minutes.
+    if [ "''${CCACHE_DISABLE:-0}" != "1" ]; then
+      ccache_calls="$(ccache --print-stats | awk -F'\t' '$1=="direct_cache_hit" || $1=="preprocessed_cache_hit" || $1=="cache_miss" { s += $2 } END { print s + 0 }')"
+      echo "amphora-ccache: wine cacheable calls=$ccache_calls"
+      if [ "$ccache_calls" -lt 5000 ]; then
+        echo "error: Wine ccache recorded only $ccache_calls cacheable calls (< 5000); PE compiler bypassed ccache!" >&2
+        exit 1
+      fi
+    fi
     runHook postBuild
   '';
 

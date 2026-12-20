@@ -18,7 +18,9 @@ Nix 派生输入一变（换 Wine rev、改补丁）整份产物就不命中，�
 
 - **接法**（`nix/lib/ccache.nix`）：重型 C/C++ 派生调用 `amphora_ccache_init <platform> <component>`，缓存目录 `/var/cache/ccache/<platform>/<component>`；Linux 经 `extra-sandbox-paths` 挂进沙箱，Darwin 用 `__noChroot`。目录不存在或只读时自动 `CCACHE_DISABLE=1`，不影响构建正确性；`AMPHORA_CCACHE=off` 可强制关闭。
 - **正确性**：Nix store 里文件 mtime 全是 1970-01-01，ccache 默认的 mtime 编译器检查失效；每个包装的编译器改用 `CCACHE_COMPILERCHECK=string:<sha256>`，哈希覆盖编译器二进制及同样决定输出的旁路文件（llvm-mingw `*.cfg`、GCC `cc1`/`as`）。包装时保留 `clang++` 的 argv0，避免 C++ 驱动模式被误判。
-- **CI**：`build.yml` / `macos.yml` 用 `actions/cache` 恢复 `/var/cache/ccache/{android,macos}`（key 含 `pins.json` 等输入哈希，前缀回退），构建后保存。
+- **CI**：`build.yml` / `macos.yml` 用 `actions/cache` 恢复 `/var/cache/ccache/{android,macos}`（key 含 `pins.json`、`patches/**`、`nix/lib/ccache.nix` 及对应 `nix/macos/*.nix` 哈希，前缀回退），构建后保存。
+- **Wine PE 包装硬约定**：Wine 的 `--with-mingw=clang` 会无条件把所有 `<arch>_CC` 覆写成裸 `clang`（忽略导出的 `*_CC` 环境变量），并从 `PATH` 解析 `clang`。因此必须把 ccache 包装的 llvm-mingw `clang`/`clang++` 放在 `PATH` 最前面（宿主编译器通过显式 `CC`/`CXX` 指定），否则 PE `.c` 会静默绕过 ccache（在 macOS 上甚至会退回 Apple `/usr/bin/clang`）。`nix/macos/wine.nix` 内置门禁：断言 `command -v clang` 命中包装器且单次编译可缓存调用数 ≥ 5000。
+- **macOS Bash 3.2 陷阱**：GitHub macOS runner 默认 `/bin/bash` 为 3.2，`set -u` 下展开空数组 `"${arr[@]}"` 会中止，且 `trap '...' EXIT` 会把退出码吞成 `0` 制造假绿灯。workflow 推送 R2 统一用非空命令数组 `PUSH_CMD=(...)` 并显式跟踪 `STEP_OK`。
 - **本机**：`ci/nix/setup-host.sh` 建好 `/var/cache/ccache/{android,macos}` 并设 `nixbld` 可写；devShell 的 `CCACHE_DIR` 指向 `/var/cache/ccache/<platform>/dev`。
 
 ## 排查
