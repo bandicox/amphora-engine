@@ -237,16 +237,25 @@ def main() -> int:
                 changed = True
 
         rel_to_lib = os.path.relpath(lib_dir, os.path.dirname(path))
-        desired_rpath = "@loader_path" if rel_to_lib == "." else f"@loader_path/{rel_to_lib}"
+        desired_rpaths = ["@loader_path" if rel_to_lib == "." else f"@loader_path/{rel_to_lib}"]
+        unix_lib_dir = os.path.join(root, "lib", "wine", "aarch64-unix")
+        if os.path.isdir(unix_lib_dir) and any(
+            dep.endswith(("/winemac.so", "/ntdll.so")) for dep in deps
+        ):
+            rel_to_unix = os.path.relpath(unix_lib_dir, os.path.dirname(path))
+            unix_rpath = "@loader_path" if rel_to_unix == "." else f"@loader_path/{rel_to_unix}"
+            if unix_rpath not in desired_rpaths:
+                desired_rpaths.append(unix_rpath)
 
         for rp in rpaths:
             if rp.startswith(("/nix/store", "/opt/homebrew", "/usr/local", "/Users/", "/tmp/")):
                 cmd += ["-delete_rpath", rp]
                 changed = True
 
-        if desired_rpath not in rpaths:
-            cmd += ["-add_rpath", desired_rpath]
-            changed = True
+        for drp in desired_rpaths:
+            if drp not in rpaths:
+                cmd += ["-add_rpath", drp]
+                changed = True
 
         if changed:
             cmd.append(path)

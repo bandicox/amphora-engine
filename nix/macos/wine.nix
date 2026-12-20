@@ -13,6 +13,7 @@ let
     pkgs.freetype
     pkgs.gnutls
     pkgs.sdl2-compat
+    pkgs.sdl3
     pkgs.ffmpeg-headless
     pkgs.glib
     gstPkgs.gstreamer
@@ -194,6 +195,20 @@ PY
         fi
       done
     done
+
+    # sdl2-compat's libSDL2-2.0.0.dylib dlopen()s `@loader_path/libSDL3.dylib` inside its
+    # constructor rather than linking it via LC_LOAD_DYLIB. Stage SDL3 explicitly so
+    # relocate-macho.py relocates & signs it and winebus.sys boots cleanly without deadlocking.
+    SDL3_LIB_DIR="${pkgs.lib.getLib pkgs.sdl3}/lib"
+    SDL3_REAL="$(find "$SDL3_LIB_DIR" -maxdepth 1 -type f -name 'libSDL3*.dylib' | head -n 1)"
+    test -n "$SDL3_REAL"
+    SDL3_BASE="$(basename "$SDL3_REAL")"
+    cp -f "$SDL3_REAL" "$out/lib/$SDL3_BASE"
+    chmod 755 "$out/lib/$SDL3_BASE"
+    if [ "$SDL3_BASE" != "libSDL3.dylib" ]; then
+      ln -sfn "$SDL3_BASE" "$out/lib/libSDL3.dylib"
+    fi
+    ln -sfn "../../libSDL3.dylib" "$UNIX_LIB/libSDL3.dylib"
     runHook postInstall
   '';
 }

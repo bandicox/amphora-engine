@@ -92,6 +92,15 @@ def check_binary(path: str, rel: str, verify_sign: bool) -> list[str]:
         if cs.returncode != 0:
             errs.append(f"{rel}: invalid code signature: {cs.stderr.strip()}")
 
+        # Entitlement hygiene: only wine.app's loader may carry cross-architecture-support.
+        ent = subprocess.run(["/usr/bin/codesign", "-d", "--entitlements", "-", "--xml", path], capture_output=True)
+        has_xarch = b"com.apple.developer.cross-architecture-support" in ent.stdout
+        if rel == "lib/wine/aarch64-unix/wine.app/Contents/MacOS/wine":
+            if not has_xarch:
+                errs.append(f"{rel}: missing required com.apple.developer.cross-architecture-support entitlement")
+        elif has_xarch:
+            errs.append(f"{rel}: unexpected com.apple.developer.cross-architecture-support entitlement outside wine.app")
+
     return errs
 
 
@@ -113,6 +122,17 @@ def main() -> int:
             checked += 1
             rel = os.path.relpath(full, root)
             errors.extend(check_binary(full, rel, verify_sign=not args.no_codesign))
+
+    # Runtime dlopen hygiene: if sdl2-compat's libSDL2-2.0.0.dylib is staged and references
+    # libSDL3.dylib, require a valid relocated libSDL3.dylib alongside it in <root>/lib/.
+    sdl2_path = os.path.join(root, "lib", "libSDL2-2.0.0.dylib")
+    if os.path.isfile(sdl2_path):
+        with open(sdl2_path, "rb") as f:
+            if b"libSDL3.dylib" in f.read():
+                sdl3_link = os.path.join(root, "lib", "libSDL3.dylib")
+                sdl3_real = os.path.realpath(sdl3_link)
+                if not os.path.exists(sdl3_link) or not is_macho(sdl3_real) or not sdl3_real.startswith(root + os.sep):
+                    errors.append("lib/libSDL2-2.0.0.dylib (sdl2-compat) requires bundled lib/libSDL3.dylib")
 
     print(f"check-macho-hygiene: scanned {checked} Mach-O files under {root}")
     if errors:

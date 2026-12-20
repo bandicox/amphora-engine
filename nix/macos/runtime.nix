@@ -181,6 +181,20 @@ EOF
     rm -rf "$STAGE/include" "$STAGE/share/man" "$STAGE/lib/pkgconfig"
     find "$STAGE/lib/wine" -type f \( -name '*.a' -o -name '*.def' \) -delete
 
+    # Declare Game Mode category in wine.app Info.plist BEFORE codesign seals the bundle.
+    WINE_APP_PLIST="$UNIX_LIB/wine.app/Contents/Info.plist"
+    if [ -f "$WINE_APP_PLIST" ]; then
+      python3 - "$WINE_APP_PLIST" <<'PY'
+import plistlib, sys
+p = sys.argv[1]
+with open(p, "rb") as f:
+    data = plistlib.load(f)
+data["LSApplicationCategoryType"] = "public.app-category.games"
+with open(p, "wb") as f:
+    plistlib.dump(data, f, fmt=plistlib.FMT_XML, sort_keys=True)
+PY
+    fi
+
     echo "==> De-Nixifying & relocating all Mach-O binaries to @rpath"
     chmod -R u+w "$STAGE"
     python3 ${relocateMacho} "$STAGE" --identity -

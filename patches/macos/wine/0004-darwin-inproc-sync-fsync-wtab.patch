@@ -10,7 +10,7 @@ index 269990c..fd55274 100644
  #endif
  #ifdef HAVE_KQUEUE
  # include <sys/event.h>
-@@ -450,6 +451,568 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
+@@ -450,6 +451,570 @@ static NTSTATUS linux_wait_objs( int device, DWORD count, const int *objs, WAIT_
      return errno_to_status( errno );
  }
  
@@ -368,7 +368,8 @@ index 269990c..fd55274 100644
 +    if (timeout->QuadPart < 0)
 +    {
 +        uint64_t now = clock_gettime_nsec_np( CLOCK_UPTIME_RAW );
-+        uint64_t delta = (uint64_t)(-timeout->QuadPart) * 100ULL;
++        uint64_t ticks = 0ULL - (uint64_t)timeout->QuadPart;
++        uint64_t delta = (ticks > UINT64_MAX / 100ULL) ? UINT64_MAX : ticks * 100ULL;
 +        *deadline_ns = (UINT64_MAX - now < delta) ? UINT64_MAX : now + delta;
 +        return 1;
 +    }
@@ -383,7 +384,8 @@ index 269990c..fd55274 100644
 +            *immediate = 1;
 +            return 1;
 +        }
-+        uint64_t delta = ((ULONGLONG)timeout->QuadPart - now_nt) * 100ULL;
++        uint64_t ticks = (ULONGLONG)timeout->QuadPart - now_nt;
++        uint64_t delta = (ticks > UINT64_MAX / 100ULL) ? UINT64_MAX : ticks * 100ULL;
 +        uint64_t now = clock_gettime_nsec_np( CLOCK_UPTIME_RAW );
 +        *deadline_ns = (UINT64_MAX - now < delta) ? UINT64_MAX : now + delta;
 +        return 1;
@@ -579,7 +581,7 @@ index 269990c..fd55274 100644
  #else /* NTSYNC_IOC_EVENT_READ */
  
  static NTSTATUS linux_release_semaphore_obj( int obj, ULONG count, ULONG *prev_count )
-@@ -635,7 +1198,11 @@ static void release_inproc_sync( struct inproc_sync *sync )
+@@ -635,7 +1200,11 @@ static void release_inproc_sync( struct inproc_sync *sync )
      LONG ref = InterlockedDecrement( &sync->refcount );
  
      assert( ref >= 0 );
@@ -591,7 +593,7 @@ index 269990c..fd55274 100644
  }
  
  static struct inproc_sync *get_cached_inproc_sync( HANDLE handle )
-@@ -674,6 +1241,13 @@ static NTSTATUS get_server_inproc_sync( HANDLE handle, struct inproc_sync *sync
+@@ -674,6 +1243,13 @@ static NTSTATUS get_server_inproc_sync( HANDLE handle, struct inproc_sync *sync
          req->handle = wine_server_obj_handle( handle );
          if (!(ret = wine_server_call( req )))
          {
@@ -613,7 +615,7 @@ index 269990c..fd55274 100644
          }
      }
      SERVER_END_REQ;
-@@ -885,8 +1460,12 @@ static int get_inproc_alert_fd(void)
+@@ -885,8 +1462,12 @@ static int get_inproc_alert_fd(void)
          {
              if (!server_call_unlocked( req ))
              {
