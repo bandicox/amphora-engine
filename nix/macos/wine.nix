@@ -208,7 +208,9 @@ PY
     if [ "$SDL3_BASE" != "libSDL3.dylib" ]; then
       ln -sfn "$SDL3_BASE" "$out/lib/libSDL3.dylib"
     fi
-    ln -sfn "../../libSDL3.dylib" "$UNIX_LIB/libSDL3.dylib"
+    # Point directly at the regular dylib (never chained symlink -> symlink) so
+    # amphora-core::archive's strict no-chained-symlink extractor accepts it.
+    ln -sfn "../../$SDL3_BASE" "$UNIX_LIB/libSDL3.dylib"
     runHook postInstall
   '';
 }

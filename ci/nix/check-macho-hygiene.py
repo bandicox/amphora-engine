@@ -123,6 +123,28 @@ def main() -> int:
             rel = os.path.relpath(full, root)
             errors.extend(check_binary(full, rel, verify_sign=not args.no_codesign))
 
+    # Symlink hygiene (matching amphora-core::archive): every symlink must be relative,
+    # stay within root, exist, and point directly to a non-symlink target (no symlink chains).
+    for dirpath, dirnames, filenames in os.walk(root):
+        for name in sorted(dirnames) + sorted(filenames):
+            full = os.path.join(dirpath, name)
+            if not os.path.islink(full):
+                continue
+            rel = os.path.relpath(full, root)
+            raw_target = os.readlink(full)
+            if os.path.isabs(raw_target):
+                errors.append(f"{rel}: absolute symlink target is not allowed: {raw_target}")
+                continue
+            resolved = os.path.normpath(os.path.join(dirpath, raw_target))
+            if resolved != root and not resolved.startswith(root + os.sep):
+                errors.append(f"{rel}: symlink escapes runtime root: {raw_target}")
+                continue
+            if not os.path.lexists(resolved):
+                errors.append(f"{rel}: dangling symlink target: {raw_target}")
+                continue
+            if os.path.islink(resolved):
+                errors.append(f"{rel}: chained symlink target is not allowed: {raw_target} -> {os.readlink(resolved)}")
+
     # Runtime dlopen hygiene: if sdl2-compat's libSDL2-2.0.0.dylib is staged and references
     # libSDL3.dylib, require a valid relocated libSDL3.dylib alongside it in <root>/lib/.
     sdl2_path = os.path.join(root, "lib", "libSDL2-2.0.0.dylib")
