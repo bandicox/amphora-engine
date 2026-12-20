@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Push a recipe.json bump straight to amphora-build/amphora main from runtime.env.
+"""Push a recipe.json bump to the configured Amphora Build repository from runtime.env.
 
 Runs at the end of `.github/workflows/build.yml` after a runtime Release is published on
 `main`. Commits as the owner of `AMPHORA_PR_TOKEN` (a PAT with contents:write on the target
@@ -21,6 +21,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+DEFAULT_TARGET_REPO = "bandicox/amphora"
 RECIPE_REL_PATH = Path("sdk/src/main/assets/amphora/recipe.json")
 RECIPE_ID_RE = re.compile(r"^(?P<ym>\d{4}\.\d{2})-(?P<prefix>m\d+\.)(?P<minor>\d+)$")
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -235,9 +236,13 @@ def push_recipe_bump(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Push a recipe.json bump to amphora-build/amphora main.")
+    parser = argparse.ArgumentParser(description="Push a recipe.json bump to the configured Amphora Build repository.")
     parser.add_argument("--runtime-env", type=Path, required=True, help="Path to runtime.env from android-runtime")
-    parser.add_argument("--target-repo", default="amphora-build/amphora")
+    parser.add_argument(
+        "--target-repo",
+        default=os.environ.get("AMPHORA_TARGET_REPO", DEFAULT_TARGET_REPO),
+        help=f"Target Amphora Build repository (default: {DEFAULT_TARGET_REPO}; override with AMPHORA_TARGET_REPO)",
+    )
     parser.add_argument("--base-branch", default="main")
     parser.add_argument("--engine-repo", default=os.environ.get("GITHUB_REPOSITORY", "amphora-build/amphora-engine"))
     parser.add_argument("--engine-sha", default=os.environ.get("GITHUB_SHA", ""))
