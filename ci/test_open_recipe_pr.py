@@ -63,17 +63,21 @@ class OpenRecipePrTest(unittest.TestCase):
     def test_update_recipe_dict_bumps_id_seq_and_runtime(self) -> None:
         old = self._sample_recipe()
         env = self._sample_env()
-        updated, changed = MOD.update_recipe_dict(old, env, today=datetime.date(2026, 12, 13))
+        updated, changed = MOD.update_recipe_dict(old, env, engine_repo="bandicox/amphora-engine", today=datetime.date(2026, 12, 13))
         self.assertTrue(changed)
         self.assertEqual(updated["target"], "android-arm64-bionic")
         self.assertEqual(updated["id"], "2026.12-m3.30")
         self.assertEqual(updated["channelSeq"], 30)
         self.assertEqual(updated["runtime"]["name"], env["RUNTIME_NAME"])
+        self.assertEqual(
+            updated["runtime"]["url"],
+            f"https://github.com/bandicox/amphora-engine/releases/download/{env['RUNTIME_NAME']}/{env['RUNTIME_NAME']}.tar.xz",
+        )
         self.assertEqual(updated["runtime"]["size"], 87316044)
         self.assertEqual(updated["components"], ["wine", "fex"])
 
         # Re-applying identical runtime.env is a no-op
-        again, changed_again = MOD.update_recipe_dict(updated, env, today=datetime.date(2026, 12, 13))
+        again, changed_again = MOD.update_recipe_dict(updated, env, engine_repo="bandicox/amphora-engine", today=datetime.date(2026, 12, 13))
         self.assertFalse(changed_again)
         self.assertEqual(again["id"], "2026.12-m3.30")
 
