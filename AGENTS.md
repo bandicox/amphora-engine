@@ -31,7 +31,7 @@ ANDROID_SERIAL=<device> dev/push.sh --tree <目录>   # 目录按 runtime 布局
 ## 发布与升级
 
 - **所有上游组件版本与哈希集中在 [pins.json](pins.json)**（单一真相来源，`ci/nix/check-pins.py` 校验格式与补丁目录）。
-- 正式 Android runtime 只由 `.github/workflows/build.yml` 在 `main` 上幂等发布 GitHub Release，并通过 `ci/open-recipe-pr.py` 自动向 `amphora-build/amphora` `main` 推送 `recipe.json` 更新。
+- 正式 Android runtime 只由 `.github/workflows/build.yml` 在 `main` 上幂等发布 GitHub Release，并通过 `ci/open-recipe-pr.py` 自动向配置的 Amphora Build 仓库推送 `recipe.json` 更新；默认目标为 `bandicox/amphora`，可用仓库变量 `AMPHORA_TARGET_REPO` 覆盖，且需配置 `AMPHORA_PR_TOKEN`（目标仓库 Contents: write）。
 - `android-lavapipe` 由 `.github/workflows/lavapipe.yml` 独立构建，仅用于云端 `device-smoke` CI，**不进 `android-runtime`**（正式设备端 runtime 内置 Turnip 供 Adreno、Vulkan Wrapper 供非 Adreno，按 D4 自动路由）。
 - DXVK、vkd3d-proton 的 64 位文件保持 ARM64EC（使用 `pins.json` 锁定的 `llvm-mingw`）。
 - 跨构建器/重大底层变更可用 `python3 ci/nix/diff-runtime.py <baseline.tar.xz> <candidate.tar.xz>` 做全量结构等价门禁（文件清单、ELF 16 KB 对齐/`NEEDED`/`SONAME`/`DF_1_NODELETE`/零 `/nix/store` RPATH、PE 导出表与 9 个图形 ARM64EC DLL `ExtraRFETable`）。
