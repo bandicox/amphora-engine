@@ -240,7 +240,7 @@ def main() -> int:
     parser.add_argument("--runtime-env", type=Path, required=True, help="Path to runtime.env from android-runtime")
     parser.add_argument(
         "--target-repo",
-        default=os.environ.get("AMPHORA_TARGET_REPO", DEFAULT_TARGET_REPO),
+        default=os.environ.get("AMPHORA_TARGET_REPO") or DEFAULT_TARGET_REPO,
         help=f"Target Amphora Build repository (default: {DEFAULT_TARGET_REPO}; override with AMPHORA_TARGET_REPO)",
     )
     parser.add_argument("--base-branch", default="main")
