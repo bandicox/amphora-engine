@@ -105,10 +105,10 @@
     "targetTriple": "aarch64-linux-android30",
     "apiLevel": 30,
     "wine": {
-      "url": "https://github.com/amphora-build/proton-wine.git",
-      "rev": "dce50f8c3ee45a82d02249ef1cbbfed77fdb9fc0",
+      "url": "https://github.com/amphora-dev/proton-wine.git",
+      "rev": "ef4ea8d32f17a30949a59df1d9bc826ae853fd27",
       "upstreamTag": "experimental-11.0-20261123b",
-      "hash": "sha256-Xo4cng04ggbyWGz6Ml4IWIXjhKB2VHPaK7A6gWlL/WE="
+      "hash": "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
     },
     "fex": {
       "url": "https://github.com/FEX-Emu/FEX.git",
