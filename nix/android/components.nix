@@ -163,7 +163,7 @@ let
     buildPhase = ''
       set -euo pipefail
       work="$TMPDIR/panvk-unpack"
-      mkdir -p "$work" "$TMPDIR/panvk-stage"
+      mkdir -p "$work" "$TMPDIR/panvk-stage" "$TMPDIR/panvk-stage/share/licenses/fristonerr-panvk"
       unzip -q "$src" -d "$work"
       count="$(find "$work" -type f -name libvulkan_panfrost.so | wc -l)"
       if [ "$count" -ne 1 ]; then
@@ -202,10 +202,19 @@ let
         fi
       done <<< "$load_alignments"
       cp "$so" "$TMPDIR/panvk-stage/libvulkan_panfrost.so"
+      license_count="$(find "$work" -type f \\( -iname "LICENSE*" -o -iname "COPYING*" -o -iname "NOTICE*" \\) | wc -l)"
+      if [ "$license_count" -eq 0 ]; then
+        echo "PanVK release archive contains no license/notice files" >&2
+        exit 1
+      fi
+      find "$work" -type f \\( -iname "LICENSE*" -o -iname "COPYING*" -o -iname "NOTICE*" \\) \\
+        -exec cp {} "$TMPDIR/panvk-stage/share/licenses/fristonerr-panvk/" \\;
     '';
     installPhase = ''
       mkdir -p "$out/lib"
       cp "$TMPDIR/panvk-stage/libvulkan_panfrost.so" "$out/lib/libvulkan_panfrost.so"
+      mkdir -p "$out/share/licenses/fristonerr-panvk"
+      cp -a "$TMPDIR/panvk-stage/share/licenses/fristonerr-panvk/." "$out/share/licenses/fristonerr-panvk/"
       printf "PANVK_VERSION=%s\\nPANVK_LIBRARY_SHA256=%s\\n" "$version" "$PANVK_LIBRARY_SHA256" > "$out/amphora-panvk.env"
     '';
   };
