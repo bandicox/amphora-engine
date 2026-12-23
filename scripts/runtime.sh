@@ -21,8 +21,9 @@
 #   lib/libfreetype.so            on LD_LIBRARY_PATH
 #   lib/libgnutls.so              on LD_LIBRARY_PATH (plus libnettle.so.8,
 #                                 libhogweed.so.6, libgmp.so)
-#   lib/libvulkan_freedreno.so    Turnip, the Vulkan driver (an Android HAL
-#                                 module, opened by Wine's display driver)
+#   lib/libvulkan_freedreno.so    Turnip HAL for Adreno GPUs
+#   lib/libvulkan_panfrost.so      optional FristOneRR PanVK HAL for Mali-G57
+#   lib/libvulkan_wrapper.so       Mesa Vulkan compatibility wrapper for other GPUs
 #   lib/wine/aarch64-unix/        wine (loader), ntdll.so, ... (no preloader),
 #                                 libarm64ecfex.so, libwow64fex.so
 #   lib/wine/aarch64-windows/     ARM64X PE files, libarm64ecfex.dll (x86_64),
@@ -40,7 +41,7 @@
 # through /system/bin/linker64.
 set -euo pipefail
 
-: "${WINE_ROOT:?}" "${FEX_ROOT:?}" "${DXVK_ROOT:?}" "${VKD3D_ROOT:?}" "${TURNIP_ROOT:?}" "${WRAPPER_ROOT:?}" "${MESA_WGL_ROOT:?}" "${FOSSILIZE_ROOT:?}" "${FONTS_ROOT:?}" "${TARGET_SYSROOT:?}" "${OUTPUT_DIR:?}" "${ANDROID_NDK_HOME:?}" "${LLVM_MINGW_ROOT:?}"
+: "${WINE_ROOT:?}" "${FEX_ROOT:?}" "${DXVK_ROOT:?}" "${VKD3D_ROOT:?}" "${TURNIP_ROOT:?}" "${PANVK_ROOT:?}" "${WRAPPER_ROOT:?}" "${MESA_WGL_ROOT:?}" "${FOSSILIZE_ROOT:?}" "${FONTS_ROOT:?}" "${TARGET_SYSROOT:?}" "${OUTPUT_DIR:?}" "${ANDROID_NDK_HOME:?}" "${LLVM_MINGW_ROOT:?}"
 : "${WINE_COMMIT:?}" "${WINE_UPSTREAM_TAG:?}" "${TARGET_TRIPLE:?}" "${GSTREAMER_VERSION:?}" "${FFMPEG_VERSION:?}"
 # Everything in the archive is built for this API level, so it is the floor.
 min_sdk="${TARGET_TRIPLE##*android}"
@@ -86,6 +87,9 @@ for f in lib/wine/aarch64-windows/libarm64ecfex.dll lib/wine/aarch64-windows/lib
 done
 cp -a "$DXVK_ROOT/lib/wine/dxvk" "$VKD3D_ROOT/lib/wine/vkd3d-proton" "$MESA_WGL_ROOT/lib/wine/mesa-wgl" "$STAGE/lib/wine/"
 cp "$TURNIP_ROOT/lib/libvulkan_freedreno.so" "$STAGE/lib/libvulkan_freedreno.so"
+cp "$PANVK_ROOT/lib/libvulkan_panfrost.so" "$STAGE/lib/libvulkan_panfrost.so"
+mkdir -p "$STAGE/share/licenses"
+cp -a "$PANVK_ROOT/share/licenses/." "$STAGE/share/licenses/"
 cp "$WRAPPER_ROOT/lib/libvulkan_wrapper.so" "$STAGE/lib/libvulkan_wrapper.so"
 cp "$FOSSILIZE_ROOT/lib/libVkLayer_fossilize.so" "$STAGE/lib/libVkLayer_fossilize.so"
 cp "$FOSSILIZE_ROOT/bin/fossilize-replay" "$STAGE/bin/fossilize-replay"
@@ -129,6 +133,12 @@ find "$STAGE" -type l -delete
 
 # Strip everything; the unstripped tree stays in the wine/wine.bst artifact.
 find "$STAGE" -type f -print0 | while IFS= read -r -d '' f; do
+  # PanVK is a prebuilt whose upstream archive hash, AArch64/HMI exports,
+  # RUNPATH removal and 16 KB PT_LOAD alignment were verified in its Nix
+  # derivation. Preserve that exact Nix-output copy for the scoped H6 check.
+  if [ "$f" = "$STAGE/lib/libvulkan_panfrost.so" ]; then
+    continue
+  fi
   case "$(head -c 4 "$f" | od -An -tx1 | tr -d ' \n')" in
     7f454c46) "$NDK_BIN/llvm-strip" --strip-unneeded "$f" ;;      # ELF
     4d5a*)  # MZ: PE images only; .fon files are NE and must stay untouched
@@ -310,8 +320,13 @@ while IFS= read -r -d '' f; do
     if [ -n "${shipped_libs[$needed]+x}" ] || [ -n "${ndk_libs[$needed]+x}" ] || [ -n "${wine_unix_libs[$needed]+x}" ]; then
       continue
     fi
-    # Turnip and Wrapper are Android Vulkan HAL modules loaded directly from the runtime.
+    # Turnip and PanVK are Android Vulkan HAL modules loaded directly from the runtime.
     if [ "$rel" = "lib/libvulkan_freedreno.so" ] && { [ "$needed" = "libcutils.so" ] || [ "$needed" = "libhardware.so" ]; }; then
+      continue
+    fi
+    # PanVK is built against Android's kbase HAL. Permit dependencies in the
+    # pinned device system-library snapshot, but never libandroid.so (rejected above).
+    if [ "$rel" = "lib/libvulkan_panfrost.so" ] && [ -n "${android_sys_libs[$needed]+x}" ]; then
       continue
     fi
     if [ "$rel" = "lib/libvulkan_wrapper.so" ] && [ "$needed" = "libhardware.so" ]; then
@@ -333,9 +348,31 @@ while IFS= read -r -d '' f; do
     done
   done < <(printf '%s\n' "$dyn_sec" | sed -En 's/.*\((RPATH|RUNPATH)\).*\[([^]]*)\]/\2/p')
   if [ "$rel" != "lib/wine/aarch64-unix/wineandroid.so" ]; then
-    if grep -aFq "libandroid.so" "$f" || grep -aFq "libandroid_runtime.so" "$f"; then
-      echo "H6: $rel references forbidden libandroid.so / libandroid_runtime.so" >&2
+    has_libandroid="$(grep -aFq "libandroid.so" "$f" && echo yes || echo no)"
+    has_libandroid_runtime="$(grep -aFq "libandroid_runtime.so" "$f" && echo yes || echo no)"
+    if [ "$has_libandroid_runtime" = "yes" ]; then
+      echo "H6: $rel contains forbidden libandroid_runtime.so reference" >&2
       exit 1
+    fi
+    if [ "$has_libandroid" = "yes" ]; then
+      # The pinned PanVK v4.0.1 ELF contains one raw libandroid.so string,
+      # but its dynamic section has no DT_NEEDED for it. The upstream build
+      # uses platform-sdk-version=35 + android-stub, whose Android stubs are
+      # hardware/log/nativewindow/sync. Allow only the byte-identical Nix
+      # output from the hash-verified PanVK derivation; all linker dependency,
+      # SONAME collision, and RPATH checks above still apply.
+      if [ "$rel" = "lib/libvulkan_panfrost.so" ] \
+          && cmp -s "$f" "$PANVK_ROOT/lib/libvulkan_panfrost.so"; then
+        echo "H6: accepted pinned PanVK raw libandroid.so string (no DT_NEEDED; byte-identical verified artifact)."
+      else
+        echo "H6: $rel references forbidden libandroid.so / libandroid_runtime.so" >&2
+        echo "H6 diagnostic: raw ELF string matches (offsets shown in hex):" >&2
+        "$NDK_BIN/llvm-strings" -a -t x "$f" \
+          | grep -E 'libandroid(_runtime)?\.so' >&2 || true
+        echo "H6 diagnostic: ELF dynamic tags:" >&2
+        "$NDK_BIN/llvm-readelf" -dW "$f" >&2
+        exit 1
+      fi
     fi
   fi
 done < <(find "$STAGE" -type f -print0)
@@ -381,6 +418,9 @@ commit12="$(printf '%s' "$WINE_COMMIT" | cut -c1-12)"
 . "$TURNIP_ROOT/amphora-turnip.env"
 : "${MESA_VERSION:?amphora-turnip.env has no MESA_VERSION}" "${MESA_PATCHES:?amphora-turnip.env has no MESA_PATCHES}"
 # shellcheck source=/dev/null
+. "$PANVK_ROOT/amphora-panvk.env"
+: "${PANVK_VERSION:?amphora-panvk.env has no PANVK_VERSION}" "${PANVK_LIBRARY_SHA256:?amphora-panvk.env has no PANVK_LIBRARY_SHA256}"
+# shellcheck source=/dev/null
 . "$WRAPPER_ROOT/amphora-wrapper.env"
 : "${WRAPPER_COMMIT:?amphora-wrapper.env has no WRAPPER_COMMIT}"
 # shellcheck source=/dev/null
@@ -398,8 +438,8 @@ commit12="$(printf '%s' "$WINE_COMMIT" | cut -c1-12)"
 # A release is named after its archive and recipes pin it by name and hash, so
 # the name must change with anything that changes the staged content.
 stage_hash="$( ( cd "$STAGE" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum ) | sha256sum | cut -c1-8 )"
-graphics="$(printf 'fex=%s+%s\ndxvk=%s+%s+%s\nvkd3d-proton=%s+%s+%s\nmesa=%s+%s\nwrapper=%s\nmesa-wgl=%s+%s\nfossilize=%s+%s\nfonts=%s+%s\ncjk-fonts=%s+%s\nstage=%s\npe-strip=all\narchive=tar.xz\nmanifest=target-only\n' \
-  "$FEX_COMMIT" "$FEX_PATCHES" "$DXVK_COMMIT" "$DXVK_PATCHES" "${DXVK_SCRIPT:-none}" "$VKD3D_COMMIT" "$VKD3D_PATCHES" "${VKD3D_SCRIPT:-none}" "$MESA_VERSION" "$MESA_PATCHES" "$WRAPPER_COMMIT" "$MESA_WGL_VERSION" "$MESA_WGL_SCRIPT" \
+graphics="$(printf 'fex=%s+%s\ndxvk=%s+%s+%s\nvkd3d-proton=%s+%s+%s\nmesa=%s+%s\npanvk=%s+%s\nwrapper=%s\nmesa-wgl=%s+%s\nfossilize=%s+%s\nfonts=%s+%s\ncjk-fonts=%s+%s\nstage=%s\npe-strip=all\narchive=tar.xz\nmanifest=target-only\n' \
+  "$FEX_COMMIT" "$FEX_PATCHES" "$DXVK_COMMIT" "$DXVK_PATCHES" "${DXVK_SCRIPT:-none}" "$VKD3D_COMMIT" "$VKD3D_PATCHES" "${VKD3D_SCRIPT:-none}" "$MESA_VERSION" "$MESA_PATCHES" "$PANVK_VERSION" "$PANVK_LIBRARY_SHA256" "$WRAPPER_COMMIT" "$MESA_WGL_VERSION" "$MESA_WGL_SCRIPT" \
   "$FOSSILIZE_COMMIT" "$FOSSILIZE_PATCHES" \
   "$FONTS_VERSION" "$FONTS_HASH" "$CJK_FONTS_VERSION" "$CJK_FONTS_HASH" "$stage_hash" |
   sha256sum | cut -c1-8)"
@@ -445,6 +485,8 @@ cat > "$STAGE/amphora-runtime.json" <<JSON
     "version": "$MESA_VERSION",
     "vulkanDriver": "lib/libvulkan_freedreno.so",
     "vulkanWrapper": "lib/libvulkan_wrapper.so",
+    "vulkanPanvk": "lib/libvulkan_panfrost.so",
+    "panvkVersion": "$PANVK_VERSION",
     "wrapperCommit": "$WRAPPER_COMMIT",
     "wgl": {
       "dir": "lib/wine/mesa-wgl",
@@ -500,6 +542,8 @@ VKD3D_VERSION=$VKD3D_VERSION
 VKD3D_COMMIT=$VKD3D_COMMIT
 MESA_VERSION=$MESA_VERSION
 WRAPPER_COMMIT=$WRAPPER_COMMIT
+PANVK_VERSION=$PANVK_VERSION
+PANVK_LIBRARY_SHA256=$PANVK_LIBRARY_SHA256
 FOSSILIZE_COMMIT=$FOSSILIZE_COMMIT
 GSTREAMER_VERSION=$GSTREAMER_VERSION
 FFMPEG_VERSION=$FFMPEG_VERSION

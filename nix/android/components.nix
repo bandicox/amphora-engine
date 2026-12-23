@@ -144,6 +144,91 @@ let
     '';
   };
 
+  # FristOneRR PanVK v4.0.1 Android kbase HAL for Mali-G57.
+  # Keep it independent: Turnip remains the Adreno backend and Wrapper stays the fallback.
+  panvkArchive = pkgs.fetchurl {
+    url = A.panvk.url;
+    sha256 = A.panvk.sha256;
+  };
+  panvk = pkgs.stdenvNoCC.mkDerivation {
+    pname = "amphora-android-panvk";
+    version = A.panvk.version;
+    src = panvkArchive;
+    dontUnpack = true;
+    dontFixup = true;
+    dontStrip = true;
+    nativeBuildInputs = [ pkgs.unzip pkgs.patchelf pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gawk pkgs.gnused pkgs.binutils ];
+    ANDROID_NDK_HOME = androidNdk;
+    PANVK_LIBRARY_SHA256 = A.panvk.librarySha256;
+    PANVK_LICENSE_FILE = P.file (root + "/licenses/fristonerr-panvk/LICENSE");
+    buildPhase = ''
+      set -euo pipefail
+      work="$TMPDIR/panvk-unpack"
+      mkdir -p "$work" "$TMPDIR/panvk-stage" "$TMPDIR/panvk-stage/share/licenses/fristonerr-panvk"
+      unzip -q "$src" -d "$work"
+      count="$(find "$work" -type f -name libvulkan_panfrost.so | wc -l)"
+      if [ "$count" -ne 1 ]; then
+        echo "expected exactly one libvulkan_panfrost.so in the release archive; found $count" >&2
+        exit 1
+      fi
+      so="$(find "$work" -type f -name libvulkan_panfrost.so -print -quit)"
+      actual_sha="$(sha256sum "$so" | cut -d" " -f1)"
+      if [ "$actual_sha" != "$PANVK_LIBRARY_SHA256" ]; then
+        echo "PanVK library SHA256 mismatch: $actual_sha" >&2
+        exit 1
+      fi
+      NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+      "$NDK_BIN/llvm-readelf" -h "$so" | grep -q "Machine:.*AArch64" || {
+        echo "PanVK library is not an AArch64 ELF" >&2
+        exit 1
+      }
+      "$NDK_BIN/llvm-readelf" --dyn-syms -W "$so" | grep -Eq "[[:space:]]HMI$" || {
+        echo "PanVK library does not export Android Vulkan HAL symbol HMI" >&2
+        exit 1
+      }
+      # The upstream prebuilt may carry a vendor build RUNPATH. The verified
+      # source hash above binds the input; strip embedded search paths before staging.
+      if "$NDK_BIN/llvm-readelf" -dW "$so" | grep -Eq "\\((RPATH|RUNPATH)\\)"; then
+        "$NDK_BIN/llvm-readelf" -dW "$so" | grep -E "\\((RPATH|RUNPATH)\\)" >&2
+        patchelf --remove-rpath "$so"
+      fi
+      if "$NDK_BIN/llvm-readelf" -dW "$so" | grep -Eq "\\((RPATH|RUNPATH)\\)"; then
+        echo "PanVK library still contains RPATH/RUNPATH after stripping" >&2
+        exit 1
+      fi
+      load_alignments="$("$NDK_BIN/llvm-readelf" -lW "$so" | awk '$1 == "LOAD" { print $NF }')"
+      if [ -z "$load_alignments" ]; then
+        echo "PanVK library has no PT_LOAD segments" >&2
+        exit 1
+      fi
+      while IFS= read -r alignment; do
+        value="$(printf "%s" "$alignment" | cut -c3-)"
+        if [ "$alignment" != "0x4000" ]; then
+          echo "PanVK PT_LOAD alignment must be exactly 16 KB (0x4000): $alignment" >&2
+          exit 1
+        fi
+      done <<< "$load_alignments"
+      cp "$so" "$TMPDIR/panvk-stage/libvulkan_panfrost.so"
+      license_files="$(find "$work" -type f -iname "*license*" -print)"
+      if [ -z "$license_files" ]; then
+        echo "PanVK release archive contains no license files" >&2
+        exit 1
+      fi
+      while IFS= read -r license; do
+        [ -n "$license" ] || continue
+        cp "$license" "$TMPDIR/panvk-stage/share/licenses/fristonerr-panvk/$(basename "$license")"
+      done <<< "$license_files"
+    '';
+    installPhase = ''
+      mkdir -p "$out/lib"
+      cp "$TMPDIR/panvk-stage/libvulkan_panfrost.so" "$out/lib/libvulkan_panfrost.so"
+      mkdir -p "$out/share/licenses/fristonerr-panvk"
+      cp -a "$TMPDIR/panvk-stage/share/licenses/fristonerr-panvk/." "$out/share/licenses/fristonerr-panvk/"
+      cp "$PANVK_LICENSE_FILE" "$out/share/licenses/fristonerr-panvk/LICENSE-FristOneRR.txt"
+      printf "PANVK_VERSION=%s\\nPANVK_LIBRARY_SHA256=%s\\n" "$version" "$PANVK_LIBRARY_SHA256" > "$out/amphora-panvk.env"
+    '';
+  };
+
   wglPatchDir = P.dir "patches-android-wgl" (root + "/patches/android/mesa-wgl");
   wglSh = P.file (root + "/scripts/mesa-wgl.sh");
   mesaWgl = pkgs.stdenvNoCC.mkDerivation {
@@ -287,6 +372,7 @@ let
     DXVK_ROOT = "${dxvk}";
     VKD3D_ROOT = "${vkd3dProton}";
     TURNIP_ROOT = "${turnip}";
+    PANVK_ROOT = "${panvk}";
     WRAPPER_ROOT = "${wrapper}";
     MESA_WGL_ROOT = "${mesaWgl}";
     FOSSILIZE_ROOT = "${fossilize}";
@@ -391,5 +477,5 @@ let
   };
 in
 {
-  inherit fex turnip wrapper mesaWgl fossilize wine runtime llvm lavapipe;
+  inherit fex turnip panvk wrapper mesaWgl fossilize wine runtime llvm lavapipe;
 }

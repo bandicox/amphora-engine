@@ -154,6 +154,7 @@
             android-wine = android.wine;
             android-fex = android.fex;
             android-turnip = android.turnip;
+            android-panvk = android.panvk;
             android-wrapper = android.wrapper;
             android-mesa-wgl = android.mesaWgl;
             android-fossilize = android.fossilize;

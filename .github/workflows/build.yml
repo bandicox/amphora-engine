@@ -1,5 +1,6 @@
-# Build the Amphora Android ARM64EC/Bionic runtime via Nix and, on main, publish
-# it as an immutable GitHub Release (and optionally bump the configured Amphora Build
+# Build the Amphora Android ARM64EC/Bionic runtime via Nix and publish immutable
+# GitHub Releases on main (production) or the PanVK integration branch (prerelease);
+# optionally bump the configured Amphora Build
 # recipe.json). macOS builds live in `.github/workflows/macos.yml` so the two
 # platforms never trigger or block each other.
 #
@@ -8,13 +9,14 @@
 #   - Main pushes and same-repo PRs probe exact Nix cache misses against R2.
 #   - Uncached heavy builds use GitHub-hosted ubuntu-24.04 by default; Blacksmith
 #     remains available only through an explicit workflow_dispatch runner selection.
-#   - Release publishing, `open-recipe-pr.py`, and R2 cache pruning remain strictly
-#     locked to `refs/heads/main`.
+#   - Production release publishing, `open-recipe-pr.py`, and R2 cache pruning remain
+#     locked to `refs/heads/main`; the PanVK integration branch may publish a
+#     separate prerelease for end-to-end APK validation.
 name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, panvk-fristonerr-integration]
     paths:
       - "flake.nix"
       - "flake.lock"
@@ -192,6 +194,15 @@ jobs:
             echo "R2 substituter not configured; building without R2 binary cache."
           fi
 
+      - name: Build standalone PanVK HAL
+        run: |
+          set -euo pipefail
+          NIX_ARGS=(build .#android-panvk --print-build-logs)
+          if [ -n "${NIX_EXTRA_SUBSTITUTER:-}" ]; then
+            NIX_ARGS+=(--option extra-substituters "$NIX_EXTRA_SUBSTITUTER")
+          fi
+          nix "${NIX_ARGS[@]}"
+
       - name: Build Android ARM64 runtime
         run: |
           set -euo pipefail
@@ -234,7 +245,7 @@ jobs:
           while IFS= read -r p; do [ -n "$p" ] && CACHE_PATHS+=("$p"); done < <(
             nix "${NIX_OUT_ARGS[@]}" \
               .#android-runtime .#android-wine .#android-fex .#android-turnip \
-              .#android-wrapper .#android-mesa-wgl .#android-fossilize \
+              .#android-panvk .#android-wrapper .#android-mesa-wgl .#android-fossilize \
               .#android-sysroot .#dxvk .#vkd3d-proton .#fonts
           )
           if [ "${#CACHE_PATHS[@]}" -eq 0 ]; then
@@ -269,32 +280,41 @@ jobs:
 
       - name: Publish Release
         id: publish
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: >-
+          github.event_name != 'pull_request' &&
+          github.event_name != 'schedule' &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/panvk-fristonerr-integration')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           notes="Wine ${WINE_VERSION}, amphora-build/proton-wine@${WINE_COMMIT}
-          ${FEX_VERSION}, DXVK ${DXVK_VERSION}, vkd3d-proton ${VKD3D_VERSION}, Mesa ${MESA_VERSION} (Turnip + Vulkan Wrapper)
+          ${FEX_VERSION}, DXVK ${DXVK_VERSION}, vkd3d-proton ${VKD3D_VERSION}, Mesa ${MESA_VERSION} (Turnip + FristOneRR PanVK + Vulkan Wrapper)
           Built from ${GITHUB_SHA} via Nix. sha256 ${RUNTIME_SHA256}, ${RUNTIME_FILES} files, ${RUNTIME_BYTES} bytes unpacked."
+          release_tag="$RUNTIME_NAME"
+          release_flags=()
+          if [[ "$GITHUB_REF" == "refs/heads/panvk-fristonerr-integration" ]]; then
+            release_tag="${RUNTIME_NAME}-panvk-preview"
+            release_flags+=(--prerelease)
+          fi
           files=(result/artifacts/*)
-          if gh release view "$RUNTIME_NAME" >/dev/null 2>&1; then
+          if gh release view "$release_tag" >/dev/null 2>&1; then
             tmp="$(mktemp -d)"
             trap 'rm -rf "$tmp"' EXIT
             existing_sha=""
-            if gh release download "$RUNTIME_NAME" --pattern runtime.env --dir "$tmp" >/dev/null 2>&1; then
+            if gh release download "$release_tag" --pattern runtime.env --dir "$tmp" >/dev/null 2>&1; then
               existing_sha="$(sed -n 's/^RUNTIME_SHA256=//p' "$tmp/runtime.env" | head -n 1)"
             fi
             if [ -n "$existing_sha" ] && [ "$existing_sha" = "$RUNTIME_SHA256" ]; then
-              echo "Release $RUNTIME_NAME already published with matching sha256 ($RUNTIME_SHA256); skipping upload."
+              echo "Release $release_tag already published with matching sha256 ($RUNTIME_SHA256); skipping upload."
             else
-              echo "::error::Release $RUNTIME_NAME already exists with sha256 '${existing_sha:-unknown}', refusing to overwrite with '$RUNTIME_SHA256'." >&2
+              echo "::error::Release $release_tag already exists with sha256 '${existing_sha:-unknown}', refusing to overwrite with '$RUNTIME_SHA256'." >&2
               exit 1
             fi
           else
-            gh release create "$RUNTIME_NAME" --target "$GITHUB_SHA" --title "$RUNTIME_NAME" \
-              --notes "$notes" "${files[@]}"
+            gh release create "$release_tag" --target "$GITHUB_SHA" --title "$release_tag" \
+              --notes "$notes" "${release_flags[@]}" "${files[@]}"
           fi
 
       - name: Push recipe.json bump to amphora main

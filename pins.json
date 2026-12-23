@@ -105,7 +105,7 @@
     "targetTriple": "aarch64-linux-android30",
     "apiLevel": 30,
     "wine": {
-      "url": "https://github.com/amphora-build/proton-wine.git",
+      "url": "https://github.com/suksesjt12-source/proton-wine.git",
       "rev": "dce50f8c3ee45a82d02249ef1cbbfed77fdb9fc0",
       "upstreamTag": "experimental-11.0-20261123b",
       "hash": "sha256-Xo4cng04ggbyWGz6Ml4IWIXjhKB2VHPaK7A6gWlL/WE="
@@ -122,9 +122,15 @@
       "sha256": "4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961"
     },
     "wrapper": {
-      "url": "https://github.com/amphora-build/wrapper-bionic.git",
+      "url": "https://github.com/bandicox/wrapper-bionic.git",
       "rev": "df05ac737958653ecb982b37aba1812cd2109b48",
       "hash": "sha256-BQ6bqYFH6cr2Qv1/ipNggrLxZDUJwHLbNgKh+JFbBew="
+    },
+    "panvk": {
+      "version": "4.0.1",
+      "url": "https://github.com/FristOneRR/FristOneRR-Panvk-Driver/releases/download/v4.0.1/PanVK-FristOneRR-v4.0.1.zip",
+      "sha256": "d047e424f2a12662e35e74d8c6c680756b6dafe163107ab9485e303be743f4a5",
+      "librarySha256": "a2ac19c6e57bcafb2b7b4c879ccf5cadebc9249249515d2c5fd111823423caf0"
     },
     "glslangMesa": {
       "url": "https://github.com/KhronosGroup/glslang.git",
