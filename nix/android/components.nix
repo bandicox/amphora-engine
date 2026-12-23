@@ -160,6 +160,7 @@ let
     nativeBuildInputs = [ pkgs.unzip pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gawk pkgs.gnused pkgs.binutils ];
     ANDROID_NDK_HOME = androidNdk;
     PANVK_LIBRARY_SHA256 = A.panvk.librarySha256;
+    PANVK_LICENSE_FILE = P.file (root + "/licenses/fristonerr-panvk/LICENSE");
     buildPhase = ''
       set -euo pipefail
       work="$TMPDIR/panvk-unpack"
@@ -217,6 +218,7 @@ let
       cp "$TMPDIR/panvk-stage/libvulkan_panfrost.so" "$out/lib/libvulkan_panfrost.so"
       mkdir -p "$out/share/licenses/fristonerr-panvk"
       cp -a "$TMPDIR/panvk-stage/share/licenses/fristonerr-panvk/." "$out/share/licenses/fristonerr-panvk/"
+      cp "$PANVK_LICENSE_FILE" "$out/share/licenses/fristonerr-panvk/LICENSE-FristOneRR.txt"
       printf "PANVK_VERSION=%s\\nPANVK_LIBRARY_SHA256=%s\\n" "$version" "$PANVK_LIBRARY_SHA256" > "$out/amphora-panvk.env"
     '';
   };
