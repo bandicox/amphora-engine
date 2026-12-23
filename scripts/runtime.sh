@@ -344,6 +344,11 @@ while IFS= read -r -d '' f; do
   if [ "$rel" != "lib/wine/aarch64-unix/wineandroid.so" ]; then
     if grep -aFq "libandroid.so" "$f" || grep -aFq "libandroid_runtime.so" "$f"; then
       echo "H6: $rel references forbidden libandroid.so / libandroid_runtime.so" >&2
+      echo "H6 diagnostic: raw ELF string matches (offsets shown in hex):" >&2
+      "$NDK_BIN/llvm-strings" -a -t x "$f" \
+        | grep -E 'libandroid(_runtime)?\.so' >&2 || true
+      echo "H6 diagnostic: ELF dynamic tags:" >&2
+      "$NDK_BIN/llvm-readelf" -dW "$f" >&2
       exit 1
     fi
   fi
