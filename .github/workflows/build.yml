@@ -192,6 +192,15 @@ jobs:
             echo "R2 substituter not configured; building without R2 binary cache."
           fi
 
+      - name: Build standalone PanVK HAL
+        run: |
+          set -euo pipefail
+          NIX_ARGS=(build .#android-panvk --print-build-logs)
+          if [ -n "${NIX_EXTRA_SUBSTITUTER:-}" ]; then
+            NIX_ARGS+=(--option extra-substituters "$NIX_EXTRA_SUBSTITUTER")
+          fi
+          nix "${NIX_ARGS[@]}"
+
       - name: Build Android ARM64 runtime
         run: |
           set -euo pipefail
