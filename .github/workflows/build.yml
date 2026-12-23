@@ -1,5 +1,6 @@
-# Build the Amphora Android ARM64EC/Bionic runtime via Nix and, on main, publish
-# it as an immutable GitHub Release (and optionally bump the configured Amphora Build
+# Build the Amphora Android ARM64EC/Bionic runtime via Nix and publish immutable
+# GitHub Releases on main (production) or the PanVK integration branch (prerelease);
+# optionally bump the configured Amphora Build
 # recipe.json). macOS builds live in `.github/workflows/macos.yml` so the two
 # platforms never trigger or block each other.
 #
@@ -302,7 +303,7 @@ jobs:
             tmp="$(mktemp -d)"
             trap 'rm -rf "$tmp"' EXIT
             existing_sha=""
-            if gh release download "$RUNTIME_NAME" --pattern runtime.env --dir "$tmp" >/dev/null 2>&1; then
+            if gh release download "$release_tag" --pattern runtime.env --dir "$tmp" >/dev/null 2>&1; then
               existing_sha="$(sed -n 's/^RUNTIME_SHA256=//p' "$tmp/runtime.env" | head -n 1)"
             fi
             if [ -n "$existing_sha" ] && [ "$existing_sha" = "$RUNTIME_SHA256" ]; then
