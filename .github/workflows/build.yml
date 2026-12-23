@@ -234,7 +234,7 @@ jobs:
           while IFS= read -r p; do [ -n "$p" ] && CACHE_PATHS+=("$p"); done < <(
             nix "${NIX_OUT_ARGS[@]}" \
               .#android-runtime .#android-wine .#android-fex .#android-turnip \
-              .#android-wrapper .#android-mesa-wgl .#android-fossilize \
+              .#android-panvk .#android-wrapper .#android-mesa-wgl .#android-fossilize \
               .#android-sysroot .#dxvk .#vkd3d-proton .#fonts
           )
           if [ "${#CACHE_PATHS[@]}" -eq 0 ]; then
