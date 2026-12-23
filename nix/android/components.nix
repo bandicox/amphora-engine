@@ -324,6 +324,7 @@ let
     DXVK_ROOT = "${dxvk}";
     VKD3D_ROOT = "${vkd3dProton}";
     TURNIP_ROOT = "${turnip}";
+    PANVK_ROOT = "${panvk}";
     WRAPPER_ROOT = "${wrapper}";
     MESA_WGL_ROOT = "${mesaWgl}";
     FOSSILIZE_ROOT = "${fossilize}";
@@ -428,7 +429,7 @@ let
   };
 in
 {
-  inherit fex turnip wrapper mesaWgl fossilize wine runtime llvm lavapipe;
+  inherit fex turnip panvk wrapper mesaWgl fossilize wine runtime llvm lavapipe;
 }
  || {
         echo "PanVK library does not export the Android HAL HMI symbol required by Amphora" >&2
