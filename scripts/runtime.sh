@@ -21,8 +21,9 @@
 #   lib/libfreetype.so            on LD_LIBRARY_PATH
 #   lib/libgnutls.so              on LD_LIBRARY_PATH (plus libnettle.so.8,
 #                                 libhogweed.so.6, libgmp.so)
-#   lib/libvulkan_freedreno.so    Turnip, the Vulkan driver (an Android HAL
-#                                 module, opened by Wine's display driver)
+#   lib/libvulkan_freedreno.so    Turnip HAL for Adreno GPUs
+#   lib/libvulkan_panfrost.so      optional FristOneRR PanVK HAL for Mali-G57
+#   lib/libvulkan_wrapper.so       Mesa Vulkan compatibility wrapper for other GPUs
 #   lib/wine/aarch64-unix/        wine (loader), ntdll.so, ... (no preloader),
 #                                 libarm64ecfex.so, libwow64fex.so
 #   lib/wine/aarch64-windows/     ARM64X PE files, libarm64ecfex.dll (x86_64),
@@ -311,8 +312,13 @@ while IFS= read -r -d '' f; do
     if [ -n "${shipped_libs[$needed]+x}" ] || [ -n "${ndk_libs[$needed]+x}" ] || [ -n "${wine_unix_libs[$needed]+x}" ]; then
       continue
     fi
-    # Turnip and Wrapper are Android Vulkan HAL modules loaded directly from the runtime.
-    if { [ "$rel" = "lib/libvulkan_freedreno.so" ] || [ "$rel" = "lib/libvulkan_panfrost.so" ]; } && { [ "$needed" = "libcutils.so" ] || [ "$needed" = "libhardware.so" ]; }; then
+    # Turnip and PanVK are Android Vulkan HAL modules loaded directly from the runtime.
+    if [ "$rel" = "lib/libvulkan_freedreno.so" ] && { [ "$needed" = "libcutils.so" ] || [ "$needed" = "libhardware.so" ]; }; then
+      continue
+    fi
+    # PanVK is built against Android's kbase HAL. Permit dependencies in the
+    # pinned device system-library snapshot, but never libandroid.so (rejected above).
+    if [ "$rel" = "lib/libvulkan_panfrost.so" ] && [ -n "${android_sys_libs[$needed]+x}" ]; then
       continue
     fi
     if [ "$rel" = "lib/libvulkan_wrapper.so" ] && [ "$needed" = "libhardware.so" ]; then
