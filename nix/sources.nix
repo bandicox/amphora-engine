@@ -36,7 +36,7 @@ in
   macosFex = mkGitSub pins.macos.fex;
   macosMesa = mkGitLab "gitlab.freedesktop.org" "mesa" "mesa" pins.macos.mesa;
 
-  androidWine = mkGitHub "amphora-build" "proton-wine" pins.android.wine;
+  androidWine = mkGitHub "suksesjt12-source" "proton-wine" pins.android.wine;
   androidFex = mkGitSub pins.android.fex;
   androidWrapper = mkGitHub "bandicox" "wrapper-bionic" pins.android.wrapper;
 }
