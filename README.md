@@ -12,7 +12,7 @@ Pure **Nix Flake** build factory for [Amphora](https://github.com/amphora-build/
 - **Android ARM64 (Bionic, API 30)**: Valve Proton 11 Wine (`aarch64` Bionic + `arm64ec`/`i386` PE, source in [`amphora-build/proton-wine`](https://github.com/amphora-build/proton-wine)), FEX-Emu, DXVK, vkd3d-proton, Mesa Turnip (Adreno), FristOneRR PanVK v4.0.1 (allowlisted Mali-G57), and Vulkan Wrapper fallback, Mesa WGL/Zink OpenGL, Fossilize, GStreamer/FFmpeg, GnuTLS and static CJK fonts, packed into one deterministic `.tar.xz`.
 - **Apple Silicon macOS (26/27+)**: upstream Wine 12, FEX, KosmicKrisp, DXMT, Mullion, and Fossilize.
 
-Design decisions and device evidence live in [`amphora-build/amphora`](https://github.com/amphora-build/amphora) (`docs/research/12-REWRITE-DESIGN.md`, `docs/TRACKING.md`). The last BuildStream-era tree is archived at tag [`archive/buildstream-last-m3.35`](https://github.com/amphora-build/amphora-engine/tree/archive/buildstream-last-m3.35); companion repos [`buildstream-sdk`](https://github.com/amphora-build/buildstream-sdk) (BuildStream-era archive) and [`panvk-bionic`](https://github.com/amphora-build/panvk-bionic) (experimental Mali HAL) are not current production dependencies (non-Adreno devices use [`wrapper-bionic`](https://github.com/amphora-build/wrapper-bionic)).
+Design decisions and device evidence live in [`amphora-build/amphora`](https://github.com/amphora-build/amphora) (`docs/research/12-REWRITE-DESIGN.md`, `docs/TRACKING.md`). The last BuildStream-era tree is archived at tag [`archive/buildstream-last-m3.35`](https://github.com/amphora-build/amphora-engine/tree/archive/buildstream-last-m3.35). The runtime packages FristOneRR PanVK as an optional Mali-G57 HAL; the SDK must select it only on compatible Mali kbase devices. [`wrapper-bionic`](https://github.com/amphora-build/wrapper-bionic) remains the fallback for other non-Adreno GPUs.
 
 ---
 
@@ -33,7 +33,7 @@ Main flake outputs: `.#android-runtime` (plus `android-wine`, `android-fex`, `an
 
 - Android Release: `amphora-wine-<ver>-<wine12>-fex-<fex7>-gfx-<gfx8>.tar.xz` + `.sha256` + `runtime.env` (consumed by `amphora`'s `recipe.json`). `<gfx8>` hashes graphics component versions, patches and the staged tree, so any change bumps the Release name.
 - Every Android ELF is 16 KB page-aligned, H6 SONAME-isolated from Android system libraries (zero `libandroid.so`), and carries zero `/nix/store` RPATH; 64-bit DXVK / vkd3d-proton are ARM64EC with full `ExtraRFETable` unwind coverage.
-- `android-panvk` stages the pinned FristOneRR HAL after validating its internal SHA-256, AArch64/HMI exports, absence of RPATH/RUNPATH, and 16 KB `PT_LOAD` alignment. The SDK only selects it for Mali-G57; all other routing remains Turnip for Adreno 7xx/8xx and Wrapper fallback.
+- `android-panvk` stages the pinned FristOneRR HAL after validating its internal SHA-256, AArch64/HMI exports, absence of RPATH/RUNPATH, and 16 KB `PT_LOAD` alignment. The runtime manifest exposes its path/version; the SDK is responsible for selecting it only on compatible Mali-G57 kbase devices. Turnip remains the Adreno backend and Wrapper remains the non-Mali fallback.
 - `android-lavapipe` is built by `lavapipe.yml` for cloud `device-smoke` CI only and never enters `android-runtime`.
 
 ## CI
