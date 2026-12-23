@@ -126,6 +126,12 @@
       "rev": "df05ac737958653ecb982b37aba1812cd2109b48",
       "hash": "sha256-BQ6bqYFH6cr2Qv1/ipNggrLxZDUJwHLbNgKh+JFbBew="
     },
+    "panvk": {
+      "version": "4.0.1",
+      "url": "https://github.com/FristOneRR/FristOneRR-Panvk-Driver/releases/download/v4.0.1/PanVK-FristOneRR-v4.0.1.zip",
+      "sha256": "d047e424f2a12662e35e74d8c6c680756b6dafe163107ab9485e303be743f4a5",
+      "librarySha256": "a2ac19c6e57bcafb2b7b4c879ccf5cadebc9249249515d2c5fd111823423caf0"
+    },
     "glslangMesa": {
       "url": "https://github.com/KhronosGroup/glslang.git",
       "rev": "a8d28bd082bff18ffbe80996e922b012f915cf07"
