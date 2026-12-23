@@ -157,7 +157,7 @@ let
     dontUnpack = true;
     dontFixup = true;
     dontStrip = true;
-    nativeBuildInputs = [ pkgs.unzip pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gawk pkgs.binutils ];
+    nativeBuildInputs = [ pkgs.unzip pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gawk pkgs.gnused pkgs.binutils ];
     ANDROID_NDK_HOME = androidNdk;
     PANVK_LIBRARY_SHA256 = A.panvk.librarySha256;
     buildPhase = ''
