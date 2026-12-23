@@ -33,14 +33,21 @@ The ZIP is pinned as a prebuilt artifact; it is not substituted for Amphora's Me
 - Session diagnostics include the PanVK Mesa cache footprint, and the session graphics-stack label identifies PanVK.
 - Unit tests cover G57 routing, non-G57 fallback, environment/cache isolation, SessionPlanner cache layout, Fossilize stamps, shader-cache buckets, and cache-size diagnostics.
 
-## Validation still required
+## CI validation status (2026-12-23)
 
-The GitHub connector exposed release metadata and documented hashes but did not provide the ZIP's binary bytes for direct inspection during this change. The Nix derivation now performs the internal archive/library checks, but those checks have **not** been run yet. In particular, the exact ZIP layout, ELF segment alignment, exported `HMI`, and all required shared-library dependencies remain pending the CI build.
+Verified in GitHub Actions:
 
-Before treating PanVK as production-ready:
-1. Run the Android Nix build and lint/test workflows for both branches.
-2. Confirm the driver loads through Amphora's Wine Android HAL path and that its required wrapper interaction matches the upstream FristOneRR integration contract.
-3. Smoke-test on a supported Mali-G57 device with the intended runtime, DXVK, and Vulkan workloads; verify fallback on non-allowlisted GPUs.
-4. Only then publish a runtime release and sync the SDK recipe.
+- Engine lint workflow: **passed** (shell syntax/ShellCheck, Python compile and tests, pin validation, Nix flake checks and cross-system evaluation).
+- Standalone `.#android-panvk` derivation: **passed**. CI downloaded the pinned 8.25 MB release ZIP, verified the internal `libvulkan_panfrost.so` hash, found AArch64 and `HMI`, removed the vendor RUNPATH, confirmed it was absent afterwards, checked the PT_LOAD alignment, preserved licenses, and completed the derivation.
+- Full `.#android-runtime` build: **blocked by an existing dependency**. The already-pinned `amphora-build/wrapper-bionic` source at commit `df05ac737958653ecb982b37aba1812cd2109b48` returns HTTP 404 from GitHub. This failure is independent of the PanVK derivation. The pin was not replaced with an unrelated wrapper repository or unverified hash.
+- SDK checks: shell lint, per-game catalog check, and Python unit tests passed. The public SDK API-surface job is still running; the prior ABI failure was corrected by moving PanVK metadata out of the public `MesaInfo` data class and reading the optional manifest extension internally.
 
-No APK or runtime archive has been built in this session, and no on-device FPS or stability claim is made.
+## Remaining production validation
+
+1. Restore/verify the exact compatible `wrapper-bionic` source and its Nix hash, then rerun the full Android runtime build.
+2. Complete SDK API surface, format, lint, Kotlin unit tests, and APK jobs.
+3. Confirm driver loading in Amphora's Wine Android HAL path and validate runtime selection.
+4. Smoke-test on a supported Mali-G57 kbase device with DXVK and Vulkan workloads; verify Wrapper fallback on non-allowlisted GPUs.
+5. Only then publish a runtime release and sync the SDK recipe.
+
+The standalone PanVK component is CI-verified; the **complete runtime archive, APK and on-device behavior are not yet verified**. No FPS or stability claim is made.
