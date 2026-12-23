@@ -122,7 +122,7 @@
       "sha256": "4e4e438eac7b840a9383988cbb7c08dad8041da544b9319fc26d319fa7348961"
     },
     "wrapper": {
-      "url": "https://github.com/amphora-build/wrapper-bionic.git",
+      "url": "https://github.com/bandicox/wrapper-bionic.git",
       "rev": "df05ac737958653ecb982b37aba1812cd2109b48",
       "hash": "sha256-BQ6bqYFH6cr2Qv1/ipNggrLxZDUJwHLbNgKh+JFbBew="
     },
