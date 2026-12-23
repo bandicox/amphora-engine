@@ -196,8 +196,8 @@ let
       fi
       while IFS= read -r alignment; do
         value="$(printf "%s" "$alignment" | cut -c3-)"
-        if (( 16#$value < 16384 )); then
-          echo "PanVK PT_LOAD alignment below 16 KB: $alignment" >&2
+        if [ "$alignment" != "0x4000" ]; then
+          echo "PanVK PT_LOAD alignment must be exactly 16 KB (0x4000): $alignment" >&2
           exit 1
         fi
       done <<< "$load_alignments"
