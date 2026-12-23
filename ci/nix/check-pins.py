@@ -17,7 +17,7 @@ def check_node(obj: object, path: str, errors: list[str]) -> None:
     if isinstance(obj, dict):
         for k, v in obj.items():
             sub = f"{path}.{k}" if path else k
-            if k in ("sha256", "srcSha256", "cmakeSha256", "thirdPartySha256"):
+            if k in ("sha256", "srcSha256", "cmakeSha256", "thirdPartySha256", "librarySha256"):
                 if not isinstance(v, str) or not HEX64.match(v):
                     errors.append(f"{sub}: expected 64-char lowercase hex sha256, got {v!r}")
             elif k == "rev":
