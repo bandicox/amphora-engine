@@ -88,6 +88,8 @@ done
 cp -a "$DXVK_ROOT/lib/wine/dxvk" "$VKD3D_ROOT/lib/wine/vkd3d-proton" "$MESA_WGL_ROOT/lib/wine/mesa-wgl" "$STAGE/lib/wine/"
 cp "$TURNIP_ROOT/lib/libvulkan_freedreno.so" "$STAGE/lib/libvulkan_freedreno.so"
 cp "$PANVK_ROOT/lib/libvulkan_panfrost.so" "$STAGE/lib/libvulkan_panfrost.so"
+mkdir -p "$STAGE/share/licenses"
+cp -a "$PANVK_ROOT/share/licenses/." "$STAGE/share/licenses/"
 cp "$WRAPPER_ROOT/lib/libvulkan_wrapper.so" "$STAGE/lib/libvulkan_wrapper.so"
 cp "$FOSSILIZE_ROOT/lib/libVkLayer_fossilize.so" "$STAGE/lib/libVkLayer_fossilize.so"
 cp "$FOSSILIZE_ROOT/bin/fossilize-replay" "$STAGE/bin/fossilize-replay"
