@@ -202,13 +202,15 @@ let
         fi
       done <<< "$load_alignments"
       cp "$so" "$TMPDIR/panvk-stage/libvulkan_panfrost.so"
-      license_count="$(find "$work" -type f \\( -iname "LICENSE*" -o -iname "COPYING*" -o -iname "NOTICE*" \\) | wc -l)"
-      if [ "$license_count" -eq 0 ]; then
-        echo "PanVK release archive contains no license/notice files" >&2
+      license_files="$(find "$work" -type f -iname "*license*" -print)"
+      if [ -z "$license_files" ]; then
+        echo "PanVK release archive contains no license files" >&2
         exit 1
       fi
-      find "$work" -type f \\( -iname "LICENSE*" -o -iname "COPYING*" -o -iname "NOTICE*" \\) \\
-        -exec cp {} "$TMPDIR/panvk-stage/share/licenses/fristonerr-panvk/" \\;
+      while IFS= read -r license; do
+        [ -n "$license" ] || continue
+        cp "$license" "$TMPDIR/panvk-stage/share/licenses/fristonerr-panvk/$(basename "$license")"
+      done <<< "$license_files"
     '';
     installPhase = ''
       mkdir -p "$out/lib"
