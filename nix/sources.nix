@@ -38,5 +38,5 @@ in
 
   androidWine = mkGitHub "amphora-build" "proton-wine" pins.android.wine;
   androidFex = mkGitSub pins.android.fex;
-  androidWrapper = mkGitHub "amphora-build" "wrapper-bionic" pins.android.wrapper;
+  androidWrapper = mkGitHub "bandicox" "wrapper-bionic" pins.android.wrapper;
 }
