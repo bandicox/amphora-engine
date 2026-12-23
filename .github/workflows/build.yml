@@ -8,13 +8,14 @@
 #   - Main pushes and same-repo PRs probe exact Nix cache misses against R2.
 #   - Uncached heavy builds use GitHub-hosted ubuntu-24.04 by default; Blacksmith
 #     remains available only through an explicit workflow_dispatch runner selection.
-#   - Release publishing, `open-recipe-pr.py`, and R2 cache pruning remain strictly
-#     locked to `refs/heads/main`.
+#   - Production release publishing, `open-recipe-pr.py`, and R2 cache pruning remain
+#     locked to `refs/heads/main`; the PanVK integration branch may publish a
+#     separate prerelease for end-to-end APK validation.
 name: build
 
 on:
   push:
-    branches: [main]
+    branches: [main, panvk-fristonerr-integration]
     paths:
       - "flake.nix"
       - "flake.lock"
@@ -278,7 +279,10 @@ jobs:
 
       - name: Publish Release
         id: publish
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event_name != 'schedule'
+        if: >-
+          github.event_name != 'pull_request' &&
+          github.event_name != 'schedule' &&
+          (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/panvk-fristonerr-integration')
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -287,8 +291,14 @@ jobs:
           notes="Wine ${WINE_VERSION}, amphora-build/proton-wine@${WINE_COMMIT}
           ${FEX_VERSION}, DXVK ${DXVK_VERSION}, vkd3d-proton ${VKD3D_VERSION}, Mesa ${MESA_VERSION} (Turnip + FristOneRR PanVK + Vulkan Wrapper)
           Built from ${GITHUB_SHA} via Nix. sha256 ${RUNTIME_SHA256}, ${RUNTIME_FILES} files, ${RUNTIME_BYTES} bytes unpacked."
+          release_tag="$RUNTIME_NAME"
+          release_flags=()
+          if [[ "$GITHUB_REF" == "refs/heads/panvk-fristonerr-integration" ]]; then
+            release_tag="${RUNTIME_NAME}-panvk-preview"
+            release_flags+=(--prerelease)
+          fi
           files=(result/artifacts/*)
-          if gh release view "$RUNTIME_NAME" >/dev/null 2>&1; then
+          if gh release view "$release_tag" >/dev/null 2>&1; then
             tmp="$(mktemp -d)"
             trap 'rm -rf "$tmp"' EXIT
             existing_sha=""
@@ -296,14 +306,14 @@ jobs:
               existing_sha="$(sed -n 's/^RUNTIME_SHA256=//p' "$tmp/runtime.env" | head -n 1)"
             fi
             if [ -n "$existing_sha" ] && [ "$existing_sha" = "$RUNTIME_SHA256" ]; then
-              echo "Release $RUNTIME_NAME already published with matching sha256 ($RUNTIME_SHA256); skipping upload."
+              echo "Release $release_tag already published with matching sha256 ($RUNTIME_SHA256); skipping upload."
             else
-              echo "::error::Release $RUNTIME_NAME already exists with sha256 '${existing_sha:-unknown}', refusing to overwrite with '$RUNTIME_SHA256'." >&2
+              echo "::error::Release $release_tag already exists with sha256 '${existing_sha:-unknown}', refusing to overwrite with '$RUNTIME_SHA256'." >&2
               exit 1
             fi
           else
-            gh release create "$RUNTIME_NAME" --target "$GITHUB_SHA" --title "$RUNTIME_NAME" \
-              --notes "$notes" "${files[@]}"
+            gh release create "$release_tag" --target "$GITHUB_SHA" --title "$release_tag" \
+              --notes "$notes" "${release_flags[@]}" "${files[@]}"
           fi
 
       - name: Push recipe.json bump to amphora main
