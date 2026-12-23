@@ -157,7 +157,7 @@ let
     dontUnpack = true;
     dontFixup = true;
     dontStrip = true;
-    nativeBuildInputs = [ pkgs.unzip pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gawk pkgs.gnused pkgs.binutils ];
+    nativeBuildInputs = [ pkgs.unzip pkgs.patchelf pkgs.coreutils pkgs.findutils pkgs.gnugrep pkgs.gawk pkgs.gnused pkgs.binutils ];
     ANDROID_NDK_HOME = androidNdk;
     PANVK_LIBRARY_SHA256 = A.panvk.librarySha256;
     PANVK_LICENSE_FILE = P.file (root + "/licenses/fristonerr-panvk/LICENSE");
@@ -186,8 +186,14 @@ let
         echo "PanVK library does not export Android Vulkan HAL symbol HMI" >&2
         exit 1
       }
+      # The upstream prebuilt may carry a vendor build RUNPATH. The verified
+      # source hash above binds the input; strip embedded search paths before staging.
       if "$NDK_BIN/llvm-readelf" -dW "$so" | grep -Eq "\\((RPATH|RUNPATH)\\)"; then
-        echo "PanVK library contains RPATH/RUNPATH; refusing to ship build paths" >&2
+        "$NDK_BIN/llvm-readelf" -dW "$so" | grep -E "\\((RPATH|RUNPATH)\\)" >&2
+        patchelf --remove-rpath "$so"
+      fi
+      if "$NDK_BIN/llvm-readelf" -dW "$so" | grep -Eq "\\((RPATH|RUNPATH)\\)"; then
+        echo "PanVK library still contains RPATH/RUNPATH after stripping" >&2
         exit 1
       fi
       load_alignments="$("$NDK_BIN/llvm-readelf" -lW "$so" | awk '$1 == "LOAD" { print $NF }')"
