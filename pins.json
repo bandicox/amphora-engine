@@ -105,7 +105,7 @@
     "targetTriple": "aarch64-linux-android30",
     "apiLevel": 30,
     "wine": {
-      "url": "https://github.com/amphora-build/proton-wine.git",
+      "url": "https://github.com/suksesjt12-source/proton-wine.git",
       "rev": "dce50f8c3ee45a82d02249ef1cbbfed77fdb9fc0",
       "upstreamTag": "experimental-11.0-20261123b",
       "hash": "sha256-Xo4cng04ggbyWGz6Ml4IWIXjhKB2VHPaK7A6gWlL/WE="
