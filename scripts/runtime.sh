@@ -40,7 +40,7 @@
 # through /system/bin/linker64.
 set -euo pipefail
 
-: "${WINE_ROOT:?}" "${FEX_ROOT:?}" "${DXVK_ROOT:?}" "${VKD3D_ROOT:?}" "${TURNIP_ROOT:?}" "${WRAPPER_ROOT:?}" "${MESA_WGL_ROOT:?}" "${FOSSILIZE_ROOT:?}" "${FONTS_ROOT:?}" "${TARGET_SYSROOT:?}" "${OUTPUT_DIR:?}" "${ANDROID_NDK_HOME:?}" "${LLVM_MINGW_ROOT:?}"
+: "${WINE_ROOT:?}" "${FEX_ROOT:?}" "${DXVK_ROOT:?}" "${VKD3D_ROOT:?}" "${TURNIP_ROOT:?}" "${PANVK_ROOT:?}" "${WRAPPER_ROOT:?}" "${MESA_WGL_ROOT:?}" "${FOSSILIZE_ROOT:?}" "${FONTS_ROOT:?}" "${TARGET_SYSROOT:?}" "${OUTPUT_DIR:?}" "${ANDROID_NDK_HOME:?}" "${LLVM_MINGW_ROOT:?}"
 : "${WINE_COMMIT:?}" "${WINE_UPSTREAM_TAG:?}" "${TARGET_TRIPLE:?}" "${GSTREAMER_VERSION:?}" "${FFMPEG_VERSION:?}"
 # Everything in the archive is built for this API level, so it is the floor.
 min_sdk="${TARGET_TRIPLE##*android}"
@@ -86,6 +86,7 @@ for f in lib/wine/aarch64-windows/libarm64ecfex.dll lib/wine/aarch64-windows/lib
 done
 cp -a "$DXVK_ROOT/lib/wine/dxvk" "$VKD3D_ROOT/lib/wine/vkd3d-proton" "$MESA_WGL_ROOT/lib/wine/mesa-wgl" "$STAGE/lib/wine/"
 cp "$TURNIP_ROOT/lib/libvulkan_freedreno.so" "$STAGE/lib/libvulkan_freedreno.so"
+cp "$PANVK_ROOT/lib/libvulkan_panfrost.so" "$STAGE/lib/libvulkan_panfrost.so"
 cp "$WRAPPER_ROOT/lib/libvulkan_wrapper.so" "$STAGE/lib/libvulkan_wrapper.so"
 cp "$FOSSILIZE_ROOT/lib/libVkLayer_fossilize.so" "$STAGE/lib/libVkLayer_fossilize.so"
 cp "$FOSSILIZE_ROOT/bin/fossilize-replay" "$STAGE/bin/fossilize-replay"
@@ -311,7 +312,7 @@ while IFS= read -r -d '' f; do
       continue
     fi
     # Turnip and Wrapper are Android Vulkan HAL modules loaded directly from the runtime.
-    if [ "$rel" = "lib/libvulkan_freedreno.so" ] && { [ "$needed" = "libcutils.so" ] || [ "$needed" = "libhardware.so" ]; }; then
+    if { [ "$rel" = "lib/libvulkan_freedreno.so" ] || [ "$rel" = "lib/libvulkan_panfrost.so" ]; } && { [ "$needed" = "libcutils.so" ] || [ "$needed" = "libhardware.so" ]; }; then
       continue
     fi
     if [ "$rel" = "lib/libvulkan_wrapper.so" ] && [ "$needed" = "libhardware.so" ]; then
@@ -381,6 +382,9 @@ commit12="$(printf '%s' "$WINE_COMMIT" | cut -c1-12)"
 . "$TURNIP_ROOT/amphora-turnip.env"
 : "${MESA_VERSION:?amphora-turnip.env has no MESA_VERSION}" "${MESA_PATCHES:?amphora-turnip.env has no MESA_PATCHES}"
 # shellcheck source=/dev/null
+. "$PANVK_ROOT/amphora-panvk.env"
+: "${PANVK_VERSION:?amphora-panvk.env has no PANVK_VERSION}" "${PANVK_LIBRARY_SHA256:?amphora-panvk.env has no PANVK_LIBRARY_SHA256}"
+# shellcheck source=/dev/null
 . "$WRAPPER_ROOT/amphora-wrapper.env"
 : "${WRAPPER_COMMIT:?amphora-wrapper.env has no WRAPPER_COMMIT}"
 # shellcheck source=/dev/null
@@ -398,8 +402,8 @@ commit12="$(printf '%s' "$WINE_COMMIT" | cut -c1-12)"
 # A release is named after its archive and recipes pin it by name and hash, so
 # the name must change with anything that changes the staged content.
 stage_hash="$( ( cd "$STAGE" && find . -type f -printf '%P\0' | LC_ALL=C sort -z | xargs -0 sha256sum ) | sha256sum | cut -c1-8 )"
-graphics="$(printf 'fex=%s+%s\ndxvk=%s+%s+%s\nvkd3d-proton=%s+%s+%s\nmesa=%s+%s\nwrapper=%s\nmesa-wgl=%s+%s\nfossilize=%s+%s\nfonts=%s+%s\ncjk-fonts=%s+%s\nstage=%s\npe-strip=all\narchive=tar.xz\nmanifest=target-only\n' \
-  "$FEX_COMMIT" "$FEX_PATCHES" "$DXVK_COMMIT" "$DXVK_PATCHES" "${DXVK_SCRIPT:-none}" "$VKD3D_COMMIT" "$VKD3D_PATCHES" "${VKD3D_SCRIPT:-none}" "$MESA_VERSION" "$MESA_PATCHES" "$WRAPPER_COMMIT" "$MESA_WGL_VERSION" "$MESA_WGL_SCRIPT" \
+graphics="$(printf 'fex=%s+%s\ndxvk=%s+%s+%s\nvkd3d-proton=%s+%s+%s\nmesa=%s+%s\npanvk=%s+%s\nwrapper=%s\nmesa-wgl=%s+%s\nfossilize=%s+%s\nfonts=%s+%s\ncjk-fonts=%s+%s\nstage=%s\npe-strip=all\narchive=tar.xz\nmanifest=target-only\n' \
+  "$FEX_COMMIT" "$FEX_PATCHES" "$DXVK_COMMIT" "$DXVK_PATCHES" "${DXVK_SCRIPT:-none}" "$VKD3D_COMMIT" "$VKD3D_PATCHES" "${VKD3D_SCRIPT:-none}" "$MESA_VERSION" "$MESA_PATCHES" "$PANVK_VERSION" "$PANVK_LIBRARY_SHA256" "$WRAPPER_COMMIT" "$MESA_WGL_VERSION" "$MESA_WGL_SCRIPT" \
   "$FOSSILIZE_COMMIT" "$FOSSILIZE_PATCHES" \
   "$FONTS_VERSION" "$FONTS_HASH" "$CJK_FONTS_VERSION" "$CJK_FONTS_HASH" "$stage_hash" |
   sha256sum | cut -c1-8)"
@@ -445,6 +449,8 @@ cat > "$STAGE/amphora-runtime.json" <<JSON
     "version": "$MESA_VERSION",
     "vulkanDriver": "lib/libvulkan_freedreno.so",
     "vulkanWrapper": "lib/libvulkan_wrapper.so",
+    "vulkanPanvk": "lib/libvulkan_panfrost.so",
+    "panvkVersion": "$PANVK_VERSION",
     "wrapperCommit": "$WRAPPER_COMMIT",
     "wgl": {
       "dir": "lib/wine/mesa-wgl",
@@ -500,6 +506,8 @@ VKD3D_VERSION=$VKD3D_VERSION
 VKD3D_COMMIT=$VKD3D_COMMIT
 MESA_VERSION=$MESA_VERSION
 WRAPPER_COMMIT=$WRAPPER_COMMIT
+PANVK_VERSION=$PANVK_VERSION
+PANVK_LIBRARY_SHA256=$PANVK_LIBRARY_SHA256
 FOSSILIZE_COMMIT=$FOSSILIZE_COMMIT
 GSTREAMER_VERSION=$GSTREAMER_VERSION
 FFMPEG_VERSION=$FFMPEG_VERSION
