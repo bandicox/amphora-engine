@@ -1,8 +1,8 @@
 # FristOneRR PanVK integration
 
 Status: implementation is present on the `panvk-fristonerr-integration` branches in
-`bandicox/amphora-engine` and `bandicox/amphora`. It is **not yet build-verified or
-device-verified**, and must not be described as a tested runtime release.
+`bandicox/amphora-engine` and `bandicox/amphora`. The standalone PanVK HAL derivation is
+CI build-verified; the **complete runtime archive and device behavior remain unverified**.
 
 ## Pinned upstream artifact
 
@@ -27,7 +27,9 @@ The ZIP is pinned as a prebuilt artifact; it is not substituted for Amphora's Me
 
 ## Implemented in the Amphora SDK
 
-- `MesaInfo` accepts optional `vulkanPanvk` and `panvkVersion` fields, preserving compatibility with older runtime manifests.
+- The public `MesaInfo` ABI remains unchanged. The internal `VulkanDriverRouter` reads the optional
+  `mesa.vulkanPanvk` JSON extension directly from the verified runtime manifest and rejects paths that
+  escape the runtime root; older manifests without the extension continue to use the Wrapper fallback.
 - `VulkanDriverRouter` routes Adreno 7xx/8xx to Turnip, Mali-G57 to PanVK only when the manifest path exists on disk, and other GPUs to the existing Vulkan Wrapper. If PanVK is absent, Mali-G57 safely falls back to Wrapper; if Wrapper is also absent, the existing Turnip fallback remains.
 - PanVK receives separate Mesa and DXVK/VKD3D cache directories. Fossilize stamps and shader-cloud buckets are namespaced with `:panvk` / `-panvk` so caches are not mixed with Turnip or Wrapper.
 - Session diagnostics include the PanVK Mesa cache footprint, and the session graphics-stack label identifies PanVK.
